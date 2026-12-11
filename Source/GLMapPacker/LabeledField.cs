@@ -37,6 +37,18 @@ public class LabeledField : Panel, IThemeable
 
 	public TextBox Box => input.Box;
 
+	public string Placeholder
+	{
+		get
+		{
+			return input.Placeholder;
+		}
+		set
+		{
+			input.Placeholder = value;
+		}
+	}
+
 	public event EventHandler ValueChanged;
 
 	public LabeledField(string labelText)

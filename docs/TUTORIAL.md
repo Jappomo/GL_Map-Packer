@@ -19,7 +19,7 @@ This guide walks through every tab. Each section is short: load something, chang
 
 ## The basics
 
-Tabs run across the top. The gear on the right opens [Settings](#settings), where you pick the theme and set your defaults; click it again (or any tab) to go back.
+Tabs run across the top. On the right, **Tutorial** opens this page and the gear opens [Settings](#settings), where you pick the theme and set your defaults; click the gear again (or any tab) to go back.
 
 Every preview works the same way:
 
@@ -329,8 +329,8 @@ Collect a material's textures and send them to Maya or Blender as a ready-made m
 
 **In Maya (2023 or newer):**
 
-1. Copy [`Injector.py`](../Injector.py) into your Maya scripts folder, for example `Documents\maya\scripts`, or press **Install Injector.py for Maya** in **Settings > Injector**.
-2. In the Script Editor (Python tab), run:
+1. Copy [`Injector.py`](../Injector.py) into your Maya scripts folder, for example `Documents\maya\scripts`, or press **Install for Maya** in **Settings > Injector**.
+2. In the Script Editor (Python tab), run the command below. **Settings > Injector** has a **Copy** button for it, already set up for your install folder, bridge folder and **Assign to selection** choice:
 
    ```python
    import Injector
@@ -341,9 +341,11 @@ This creates the shader, its shading group and the file nodes, with color spaces
 
 **In Blender (2.83 to 4.x):**
 
-1. Go to **Edit > Preferences > Add-ons > Install...**, pick [`Injector_Blender.py`](../Injector_Blender.py) (also available from **Settings > Injector > Save Blender add-on…**) and enable **GL Map Packer Injector**.
+1. Go to **Edit > Preferences > Add-ons > Install...**, pick [`Injector_Blender.py`](../Injector_Blender.py) and enable **GL Map Packer Injector**. Or press **Install for Blender** in **Settings > Injector**, which copies it into your add-ons folder, then enable it.
 2. Select the objects to receive the material.
 3. In the 3D Viewport, open the sidebar (**N**), go to the **GL Injector** tab and press **Import preset**. You can also search for **Import GL Map Packer preset** with **F3**.
+
+   Without the panel: press **Copy** under Blender in **Settings > Injector** and paste the command into the Python Console (Scripting workspace).
 
 This builds a Principled BSDF material with an Image Texture node per map: Albedo in sRGB, the other maps as Non-Color, the normal map through a Normal Map node, Opacity on Alpha (with hashed blending) and Emission on the emission color. When an AO map is set, it is multiplied into Base Color (untick **Multiply AO into Base Color** to leave it out). Leave the path field empty to read the `%TEMP%` preset, or pick a preset file. If no Blender preset exists, the add-on reads the Maya one. Importing again rebuilds the same material instead of making a copy.
 
@@ -384,11 +386,16 @@ Click the **gear** at the top right. Pick a section on the left; every change ap
 
 **Injector**
 
-- **Default software:** Maya or Blender, for the Injector tab.
-- **Bridge folder:** where presets are written; empty uses `%TEMP%`. The importers read `%TEMP%` unless you give them the preset path.
-- **Install Injector.py for Maya** copies the script into `Documents\maya\scripts`. **Save Blender add-on…** saves `Injector_Blender.py`, ready for **Install...** in Blender.
+![Settings: Injector](images/settings-injector.png)
 
-**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens this tutorial or the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel).
+- **Default software:** Maya or Blender, for the Injector tab.
+- **Assign to selection:** True or False. Sets `assign_to_selection` in the copied run commands; True also assigns the new material to the selected objects.
+- **Bridge folder:** where presets are written; empty uses `%TEMP%`. With another folder, the run commands pass the preset path.
+- **Maya** and **Blender** each have two steps:
+  1. **Install:** pick an **Install folder** (empty uses `Documents\maya\scripts` for Maya and the add-ons folder of your newest Blender), then press **Install for Maya** or **Install for Blender**.
+  2. **Copy the run command:** press **Copy** and paste it in Maya's Script Editor (Python tab) or Blender's Python Console. The command includes the install folder when it isn't one the software already searches.
+
+**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel). The tutorial opens from the **Tutorial** button in the header.
 
 ---
 

@@ -240,6 +240,17 @@ public partial class MainForm : Form
 			ToggleSettings();
 		};
 		new ToolTip().SetToolTip(gear, "Settings");
+		// The tutorial isn't a setting, so it gets its own button in the corner.
+		helpButton = new GearButton
+		{
+			Glyph = GearButton.GlyphKind.Help,
+			Label = "Tutorial"
+		};
+		helpButton.Click += delegate
+		{
+			OpenExternal(TutorialUrl);
+		};
+		new ToolTip().SetToolTip(helpButton, "Open the tutorial in your browser");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
 		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Batch", "Injector" };
@@ -255,6 +266,7 @@ public partial class MainForm : Form
 			}
 		};
 		header.Controls.Add(gear);
+		header.Controls.Add(helpButton);
 		header.Controls.Add(tabs);
 		header.Resize += delegate
 		{
@@ -266,6 +278,7 @@ public partial class MainForm : Form
 	{
 		tabs.Location = new Point(Ui.S(24), (header.Height - tabs.Height) / 2);
 		gear.Location = new Point(header.Width - Ui.S(24) - gear.Width, (header.Height - gear.Height) / 2);
+		helpButton.Location = new Point(gear.Left - Ui.S(8) - helpButton.Width, gear.Top);
 	}
 
 	// The header's bottom border (the app name and icon are in the title bar).

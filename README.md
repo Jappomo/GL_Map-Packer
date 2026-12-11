@@ -31,7 +31,7 @@ Also:
 
 - **Live, comparable previews.** Wheel to zoom, drag to pan, view single channels (R/G/B/A), and drag the divider for a before/after comparison.
 - **Float32 processing and true 16-bit PNG** reading and writing on the Convert tab, so height maps stay free of banding.
-- **Settings** (the gear at the top right): six themes (Original Light and Dark, Paper, Mint, Midnight, Graphite) or follow Windows, interface size, reduce motion, the default normal map convention and output format, your own map suffixes and prefixes, the Batch sources folder name, overwrite and delete behaviour, and one-click install of the Maya and Blender importers.
+- **Settings** (the gear at the top right): six themes (Original Light and Dark, Paper, Mint, Midnight, Graphite) or follow Windows, interface size, reduce motion, the default normal map convention and output format, your own map suffixes and prefixes, the Batch sources folder name, overwrite and delete behaviour, and the Maya and Blender importers: install to any folder, then copy a ready run command (with an Assign to selection toggle).
 - **High-DPI aware**, with a title bar that matches the theme on Windows 10 and 11.
 - **Drag and drop everywhere:** drop files onto any preview or slot.
 - **One portable `.exe`** with no installer and no dependencies.

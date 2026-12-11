@@ -86,6 +86,16 @@ public partial class MainForm
 
 	private LabeledField stBridge;
 
+	private SegmentedToggle stAssign;
+
+	private CodeLine stMayaCode;
+
+	private CodeLine stBlenderCode;
+
+	private readonly ToolTip stTips = new ToolTip();
+
+	private GearButton helpButton;
+
 	private static readonly string[] SectionNames = new string[6] { "Appearance", "Textures", "Naming", "Files", "Injector", "About" };
 
 	private sealed class SettingsRow
@@ -132,7 +142,8 @@ public partial class MainForm
 			ShowSettingsSection(stNav.SelectedIndex);
 		};
 		stNavCard.Controls.Add(stNav);
-		stCard = Card(SectionNames[0]);
+		// The section name is already in the list on the left.
+		stCard = Card("");
 		BuildAppearanceSection();
 		BuildTexturesSection();
 		BuildNamingSection();
@@ -203,6 +214,26 @@ public partial class MainForm
 			AutoSize = false,
 			Text = text,
 			Font = Ui.Small
+		};
+		stBuilding.Controls.Add(l);
+		stRows[stBuilding].Add(new SettingsRow
+		{
+			Cells = new Control[1] { l },
+			Weights = new float[1] { 1f },
+			GapBefore = Ui.S(gapBefore),
+			Wrap = true
+		});
+	}
+
+	// A numbered step: normal text colour, wraps.
+	private void StStep(string text, int gapBefore)
+	{
+		Label l = new Label
+		{
+			Name = "stStep",
+			AutoSize = false,
+			Text = text,
+			Font = Ui.Body
 		};
 		stBuilding.Controls.Add(l);
 		stRows[stBuilding].Add(new SettingsRow
@@ -504,19 +535,33 @@ public partial class MainForm
 
 	private void BuildInjectorSection()
 	{
-		BeginSection();
-		StCaption("Default software", 0);
+		Panel section = BeginSection();
+		Label capSoftware = Caption("Default software");
+		capSoftware.AutoSize = false;
+		capSoftware.Height = Ui.S(18);
+		Label capAssign = Caption("Assign to selection");
+		capAssign.AutoSize = false;
+		capAssign.Height = Ui.S(18);
+		StRow(0, capSoftware, capAssign);
 		stSoftware = StToggle(new string[2] { "Maya", "Blender" }, delegate(int i)
 		{
 			Settings.BlenderDefault = i == 1;
 			softwareCombo.SelectedIndex = i;
 		});
-		StRow(0, stSoftware, null);
+		stAssign = StToggle(new string[2] { "True", "False" }, delegate(int i)
+		{
+			Settings.AssignToSelection = i == 0;
+			UpdateRunCommands();
+		});
+		StRow(0, stSoftware, stAssign);
+		StHint("Applies to the copied run commands. True also assigns the new material to the selected objects.");
 		stBridge = StField("Bridge folder", delegate(string v)
 		{
 			Settings.BridgeFolder = v.Trim();
 			injectorStatus.Text = InjectorHint();
+			UpdateRunCommands();
 		});
+		stBridge.Placeholder = "%TEMP%";
 		FlatButton browse = StButton("Browse");
 		browse.Click += delegate
 		{
@@ -531,22 +576,116 @@ public partial class MainForm
 		{
 			stBridge.Value = "";
 		};
-		StRow(18, new float[3] { 2.4f, 1f, 1f }, stBridge, browse, temp);
-		StHint("Empty uses %TEMP%. Injector.py and the Blender add-on read %TEMP%; with another folder, give them the preset path.");
-		StHeading("Install the importers");
-		FlatButton maya = StButton("Install Injector.py for Maya");
-		maya.Click += delegate
+		StRow(16, new float[3] { 2.4f, 1f, 1f }, stBridge, browse, temp);
+		StHint("Where presets are written. Empty uses %TEMP%; with another folder, the run commands pass the preset path.");
+		SettingsBlock maya = BuildImporterBlock(blender: false);
+		SettingsBlock blender = BuildImporterBlock(blender: true);
+		stBuilding = section;
+		StRow(20, maya, blender);
+		UpdateRunCommands();
+	}
+
+	// Maya or Blender: 1. install the script into a folder, 2. copy the command that runs it.
+	private SettingsBlock BuildImporterBlock(bool blender)
+	{
+		SettingsBlock block = new SettingsBlock();
+		stRows[block] = new List<SettingsRow>();
+		stBuilding = block;
+		Label title = new Label
 		{
-			InstallMayaScript();
+			Name = "stHeading",
+			AutoSize = false,
+			Text = blender ? "Blender" : "Maya",
+			Font = Ui.Title,
+			Height = Ui.S(24)
 		};
-		FlatButton blender = StButton("Save Blender add-on…");
-		blender.Click += delegate
+		StRow(0, title);
+		StStep(blender ? "1. Install Injector_Blender.py" : "1. Install Injector.py", 10);
+		LabeledField folder = StField("Install folder", delegate(string v)
 		{
-			SaveBlenderAddon();
+			if (blender)
+			{
+				Settings.BlenderFolder = v.Trim();
+			}
+			else
+			{
+				Settings.MayaFolder = v.Trim();
+			}
+			UpdateRunCommands();
+		});
+		folder.Placeholder = blender ? Settings.DefaultBlenderFolder : Settings.DefaultMayaFolder;
+		FlatButton browse = StButton("Browse");
+		browse.Click += delegate
+		{
+			using FolderBrowserDialog d = new FolderBrowserDialog();
+			d.SelectedPath = blender ? Settings.BlenderInstallFolder : Settings.MayaInstallFolder;
+			if (d.ShowDialog(this) == DialogResult.OK)
+			{
+				folder.Value = d.SelectedPath;
+			}
 		};
-		StRow(8, maya, blender);
-		StHint("Maya: copies Injector.py to Documents\\maya\\scripts. Then run \"import Injector; Injector.import_preset(assign_to_selection=True)\" in the Script Editor.");
-		StHint("Blender: save Injector_Blender.py, then Edit > Preferences > Add-ons > Install… and enable \"GL Map Packer Injector\".");
+		StRow(4, new float[2] { 2.6f, 1f }, folder, browse);
+		StHint(blender ? "Empty uses your newest Blender add-ons folder. Enable the add-on in Preferences > Add-ons." : "Empty uses Documents\\maya\\scripts.");
+		FlatButton install = StButton(blender ? "Install for Blender" : "Install for Maya", accent: true);
+		install.Click += delegate
+		{
+			InstallImporter(blender);
+		};
+		StRow(8, install);
+		StStep(blender ? "2. Copy the run command, paste it in the Python Console." : "2. Copy the run command, run it in the Script Editor.", 18);
+		CodeLine code = new CodeLine();
+		FlatButton copy = StButton("Copy");
+		copy.Click += delegate
+		{
+			CopyRunCommand(blender);
+		};
+		StRow(6, new float[2] { 2.6f, 1f }, code, copy);
+		if (blender)
+		{
+			stBlenderCode = code;
+		}
+		else
+		{
+			stMayaCode = code;
+		}
+		return block;
+	}
+
+	// The Python line that imports the installed script and runs the import.
+	private static string RunCommand(bool blender)
+	{
+		string folder = (blender ? Settings.BlenderInstallFolder : Settings.MayaInstallFolder).Replace('\\', '/').TrimEnd('/');
+		string preset = string.IsNullOrWhiteSpace(Settings.BridgeFolder) ? "" : "r\"" + MaterialPreset.TargetPath(blender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya).Replace('\\', '/') + "\", ";
+		string assign = "assign_to_selection=" + (Settings.AssignToSelection ? "True" : "False");
+		bool customMaya = !blender && !string.IsNullOrWhiteSpace(Settings.MayaFolder);
+		string path = blender || customMaya ? "import sys; sys.path.insert(0, r\"" + folder + "\"); " : "";
+		return blender ? path + "import Injector_Blender as inj; inj.import_preset(" + preset + assign + ")" : path + "import Injector; Injector.import_preset(" + preset + assign + ")";
+	}
+
+	private void UpdateRunCommands()
+	{
+		if (stMayaCode == null || stBlenderCode == null)
+		{
+			return;
+		}
+		stMayaCode.Text = RunCommand(blender: false);
+		stBlenderCode.Text = RunCommand(blender: true);
+		stTips.SetToolTip(stMayaCode, stMayaCode.Text);
+		stTips.SetToolTip(stBlenderCode, stBlenderCode.Text);
+	}
+
+	private void CopyRunCommand(bool blender)
+	{
+		string cmd = RunCommand(blender);
+		try
+		{
+			Clipboard.SetText(cmd);
+			Notifier.Success("Copied the " + (blender ? "Blender" : "Maya") + " run command. Paste it in " + (blender ? "Blender's Python Console." : "Maya's Script Editor (Python tab)."));
+		}
+		catch (Exception ex)
+		{
+			Notifier.Error("Couldn't copy to the clipboard: " + ex.Message);
+		}
 	}
 
 	private void BuildAboutSection()
@@ -561,15 +700,9 @@ public partial class MainForm
 			Height = Ui.S(32)
 		};
 		StRow(0, name);
-		StHint("Texture toolkit for game art: pack, unpack, convert, atlas, validate, batch, rename and send materials to Maya or Blender.", 2);
-		StRow(16, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
+		StRow(10, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
 		StRow(4, StText("The tool is free to use for commercial and non-commercial products.", Ui.Body));
 		StHint("Settings are saved in " + Settings.FilePath + ".", 16);
-		FlatButton tutorial = StButton("Open the tutorial", accent: true);
-		tutorial.Click += delegate
-		{
-			OpenExternal(TutorialUrl);
-		};
 		FlatButton folder = StButton("Open settings folder");
 		folder.Click += delegate
 		{
@@ -588,7 +721,7 @@ public partial class MainForm
 				Notifier.Info("Settings reset to their defaults.");
 			}
 		};
-		StRow(18, tutorial, folder, reset);
+		StRow(18, folder, reset, null);
 		StHeading("Patch notes", 22);
 		PatchNotesView notes = new PatchNotesView();
 		stBuilding.Controls.Add(notes);
@@ -629,6 +762,12 @@ public partial class MainForm
 			stRemember.Checked = Settings.RememberBatch;
 			stSoftware.SelectedIndex = Settings.BlenderDefault ? 1 : 0;
 			stBridge.Value = Settings.BridgeFolder;
+			stAssign.SelectedIndex = Settings.AssignToSelection ? 0 : 1;
+			foreach (SettingsBlock b in stRows.Keys.OfType<SettingsBlock>())
+			{
+				LabeledField f = b.Controls.OfType<LabeledField>().First();
+				f.Value = b == stBlenderCode?.Parent ? Settings.BlenderFolder : Settings.MayaFolder;
+			}
 		}
 		finally
 		{
@@ -711,7 +850,6 @@ public partial class MainForm
 		{
 			stSections[i].Visible = i == index;
 		}
-		stCard.Title = SectionNames[Math.Max(0, index)];
 		stCard.Invalidate();
 		LayoutSettingsPage();
 	}
@@ -738,53 +876,66 @@ public partial class MainForm
 			section.Size = new Size(inner, stCard.Height - stCard.ContentTop - Pad);
 			if (section.Visible)
 			{
-				LayoutSection(section, inner);
+				LayoutSection(section, inner, 0, 0, section.Height);
 			}
 		}
 	}
 
-	private void LayoutSection(Panel section, int width)
+	// Places a section's rows top to bottom and returns the height used. Blocks (Maya, Blender) in a row
+	// are laid out the same way inside their border and share the row's height.
+	private int LayoutSection(Panel section, int width, int ox = 0, int oy = 0, int fillTo = 0)
 	{
-		int y = 0;
+		int y = oy;
 		int gap = Ui.S(10);
 		foreach (SettingsRow row in stRows[section])
 		{
 			y += row.GapBefore;
 			float total = row.Weights.Sum();
 			int avail = width - gap * (row.Cells.Length - 1);
-			int rowH = 0;
 			if (row.Fill)
 			{
-				row.Cells[0].Bounds = new Rectangle(0, y, width, Math.Max(Ui.S(120), section.Height - y));
+				row.Cells[0].Bounds = new Rectangle(ox, y, width, Math.Max(Ui.S(120), fillTo - y));
 				continue;
 			}
 			if (row.Wrap)
 			{
 				Label l = (Label)row.Cells[0];
-				rowH = TextRenderer.MeasureText(l.Text, l.Font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height + Ui.S(2);
-				l.Bounds = new Rectangle(0, y, width, rowH);
-				y += rowH;
+				int h = TextRenderer.MeasureText(l.Text, l.Font, new Size(width, int.MaxValue), TextFormatFlags.WordBreak).Height + Ui.S(2);
+				l.Bounds = new Rectangle(ox, y, width, h);
+				y += h;
 				continue;
 			}
-			foreach (Control c in row.Cells.Where(c => c != null))
-			{
-				rowH = Math.Max(rowH, c.Height);
-			}
-			int x = 0;
+			int[] widths = row.Weights.Select(w => (int)(avail * w / total)).ToArray();
+			// Blocks first: their height comes from their content.
 			for (int i = 0; i < row.Cells.Length; i++)
 			{
-				int w = (int)(avail * row.Weights[i] / total);
+				if (row.Cells[i] is SettingsBlock b)
+				{
+					int inset = SettingsBlock.Inset;
+					b.Width = widths[i];
+					b.Height = LayoutSection(b, widths[i] - inset * 2, inset, inset) + inset;
+				}
+			}
+			int rowH = row.Cells.Where(c => c != null).Select(c => c.Height).DefaultIfEmpty(0).Max();
+			int x = ox;
+			for (int i = 0; i < row.Cells.Length; i++)
+			{
 				Control c = row.Cells[i];
-				if (c != null)
+				if (c is SettingsBlock)
+				{
+					c.Bounds = new Rectangle(x, y, widths[i], rowH);
+				}
+				else if (c != null)
 				{
 					// Bottom-aligned, so a button lines up with the text box of a labelled field.
 					c.Location = new Point(x, y + rowH - c.Height);
-					c.Width = w;
+					c.Width = widths[i];
 				}
-				x += w + gap;
+				x += widths[i] + gap;
 			}
 			y += rowH;
 		}
+		return y;
 	}
 
 	// ---------------------------------------------------------------- actions
@@ -831,50 +982,26 @@ public partial class MainForm
 		return r.ReadToEnd();
 	}
 
-	private void InstallMayaScript()
+	private void InstallImporter(bool blender)
 	{
+		string name = blender ? "Injector_Blender.py" : "Injector.py";
 		try
 		{
-			string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "maya", "scripts");
-			string target = Path.Combine(dir, "Injector.py");
+			string dir = blender ? Settings.BlenderInstallFolder : Settings.MayaInstallFolder;
+			string target = Path.Combine(dir, name);
 			if (!ConfirmReplace(new string[1] { target }))
 			{
 				return;
 			}
-			string text = ReadResource("Injector.py");
+			string text = ReadResource(name);
 			Directory.CreateDirectory(dir);
 			File.WriteAllText(target, text);
-			Notifier.Success("Installed Injector.py to " + dir);
+			Notifier.Success("Installed " + name + " to " + dir + ". Next: copy the run command.");
 			OpenOutputFolder(target);
 		}
 		catch (Exception ex)
 		{
-			Notifier.Error("Couldn't install Injector.py: " + ex.Message);
-		}
-	}
-
-	private void SaveBlenderAddon()
-	{
-		try
-		{
-			string text = ReadResource("Injector_Blender.py");
-			using SaveFileDialog d = new SaveFileDialog
-			{
-				Filter = "Python|*.py",
-				FileName = "Injector_Blender.py",
-				OverwritePrompt = Settings.ConfirmOverwrite
-			};
-			if (d.ShowDialog(this) != DialogResult.OK)
-			{
-				return;
-			}
-			File.WriteAllText(d.FileName, text);
-			Notifier.Success("Saved " + Path.GetFileName(d.FileName) + ". Install it in Blender from Edit > Preferences > Add-ons.");
-			OpenOutputFolder(d.FileName);
-		}
-		catch (Exception ex)
-		{
-			Notifier.Error("Couldn't save the add-on: " + ex.Message);
+			Notifier.Error("Couldn't install " + name + ": " + ex.Message);
 		}
 	}
 

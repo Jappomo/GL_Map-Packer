@@ -18,6 +18,9 @@ public static class PatchNotes
 		public string Title;
 
 		public string[] Notes;
+
+		// Extra chips after the version, e.g. "AI Edited".
+		public string[] Tags = new string[0];
 	}
 
 	public static readonly Release[] All = new Release[14]
@@ -25,6 +28,7 @@ public static class PatchNotes
 		new Release
 		{
 			Version = "2.1",
+			Tags = new string[1] { "AI Edited" },
 			Date = "December 2026",
 			Title = "Batch, Blender and Settings",
 			Notes = new string[11]
@@ -275,6 +279,15 @@ public class PatchNotesView : Control, IThemeable
 			GfxUtil.FillRounded(g, chip, chip.Height / 2, latest ? p.Accent : Theme.Mix(p.SurfaceAlt, p.Text, 0.12));
 			TextRenderer.DrawText(g, chipText, Ui.Label, chip, latest ? p.AccentText : p.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
 			int tx = chip.Right + Ui.S(10);
+			foreach (string tag in rel.Tags)
+			{
+				// Orange in every theme, so it reads as a label rather than a theme accent.
+				Size tgs = TextRenderer.MeasureText(tag, Ui.Label);
+				Rectangle tagChip = new Rectangle(tx - Ui.S(4), y, tgs.Width + Ui.S(10), chip.Height);
+				GfxUtil.FillRounded(g, tagChip, tagChip.Height / 2, Color.FromArgb(240, 132, 36));
+				TextRenderer.DrawText(g, tag, Ui.Label, tagChip, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+				tx = tagChip.Right + Ui.S(10);
+			}
 			TextRenderer.DrawText(g, rel.Title, Ui.Strong, new Rectangle(tx, y, pad + textW - tx, chip.Height), p.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 			Size ts = TextRenderer.MeasureText(rel.Title, Ui.Strong);
 			TextRenderer.DrawText(g, rel.Date, Ui.Small, new Rectangle(tx + ts.Width + Ui.S(6), y, Math.Max(0, pad + textW - tx - ts.Width - Ui.S(6)), chip.Height), p.TextMuted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);

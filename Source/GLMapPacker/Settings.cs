@@ -80,6 +80,49 @@ public static class Settings
 
 	public static string BridgeFolder = "";
 
+	// assign_to_selection in the run commands copied from Settings > Injector.
+	public static bool AssignToSelection = true;
+
+	// Where Install puts Injector.py / Injector_Blender.py; empty uses the default folder.
+	public static string MayaFolder = "";
+
+	public static string BlenderFolder = "";
+
+	public static string DefaultMayaFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "maya", "scripts");
+
+	// The add-ons folder of the newest Blender found in %APPDATA%, else Documents\Blender\addons.
+	public static string DefaultBlenderFolder
+	{
+		get
+		{
+			try
+			{
+				string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Blender Foundation", "Blender");
+				if (Directory.Exists(root))
+				{
+					string newest = Directory.GetDirectories(root)
+						.Select(d => new KeyValuePair<string, Version>(d, Version.TryParse(Path.GetFileName(d), out var v) ? v : null))
+						.Where(p => p.Value != null)
+						.OrderByDescending(p => p.Value)
+						.Select(p => p.Key)
+						.FirstOrDefault();
+					if (newest != null)
+					{
+						return Path.Combine(newest, "scripts", "addons");
+					}
+				}
+			}
+			catch (Exception)
+			{
+			}
+			return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Blender", "addons");
+		}
+	}
+
+	public static string MayaInstallFolder => string.IsNullOrWhiteSpace(MayaFolder) ? DefaultMayaFolder : MayaFolder.Trim();
+
+	public static string BlenderInstallFolder => string.IsNullOrWhiteSpace(BlenderFolder) ? DefaultBlenderFolder : BlenderFolder.Trim();
+
 	public static string FolderPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GLMapPacker");
 
 	public static string FilePath => Path.Combine(FolderPath, "settings.json");
@@ -167,6 +210,9 @@ public static class Settings
 		RememberBatch = true;
 		BlenderDefault = false;
 		BridgeFolder = "";
+		AssignToSelection = true;
+		MayaFolder = "";
+		BlenderFolder = "";
 	}
 
 	public static void ResetSuffixes()
@@ -225,6 +271,9 @@ public static class Settings
 		RememberBatch = Bool(d, "files.rememberBatch", RememberBatch);
 		BlenderDefault = Bool(d, "injector.blenderDefault", BlenderDefault);
 		BridgeFolder = Str(d, "injector.bridgeFolder", BridgeFolder);
+		AssignToSelection = Bool(d, "injector.assignToSelection", AssignToSelection);
+		MayaFolder = Str(d, "injector.mayaFolder", MayaFolder);
+		BlenderFolder = Str(d, "injector.blenderFolder", BlenderFolder);
 	}
 
 	public static void Save()
@@ -254,6 +303,9 @@ public static class Settings
 		v.Add(P("files.rememberBatch", RememberBatch));
 		v.Add(P("injector.blenderDefault", BlenderDefault));
 		v.Add(P("injector.bridgeFolder", BridgeFolder));
+		v.Add(P("injector.assignToSelection", AssignToSelection));
+		v.Add(P("injector.mayaFolder", MayaFolder));
+		v.Add(P("injector.blenderFolder", BlenderFolder));
 		StringBuilder sb = new StringBuilder("{\n");
 		for (int i = 0; i < v.Count; i++)
 		{

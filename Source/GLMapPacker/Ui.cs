@@ -61,6 +61,20 @@ internal static class Ui
 
 	public static Font Body => Font(9.5f);
 
+	// Code (run commands); Consolas ships with Windows.
+	public static Font Mono
+	{
+		get
+		{
+			if (!fonts.TryGetValue("mono", out var f))
+			{
+				f = new Font("Consolas", 9f * fontFactor);
+				fonts["mono"] = f;
+			}
+			return f;
+		}
+	}
+
 	public static Font Small => Font(9f);
 
 	public static Font Label => Font(8.5f, semibold: true);
