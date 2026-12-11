@@ -88,9 +88,9 @@ public partial class MainForm
 
 	private SegmentedToggle stAssign;
 
-	private CodeLine stMayaCode;
+	private FlatButton stMayaCode;
 
-	private CodeLine stBlenderCode;
+	private FlatButton stBlenderCode;
 
 	private readonly ToolTip stTips = new ToolTip();
 
@@ -633,20 +633,19 @@ public partial class MainForm
 		};
 		StRow(8, install);
 		StStep(blender ? "2. Copy the run command, paste it in the Python Console." : "2. Copy the run command, run it in the Script Editor.", 18);
-		CodeLine code = new CodeLine();
-		FlatButton copy = StButton("Copy");
+		FlatButton copy = StButton("Copy run command");
 		copy.Click += delegate
 		{
 			CopyRunCommand(blender);
 		};
-		StRow(6, new float[2] { 2.6f, 1f }, code, copy);
+		StRow(6, copy);
 		if (blender)
 		{
-			stBlenderCode = code;
+			stBlenderCode = copy;
 		}
 		else
 		{
-			stMayaCode = code;
+			stMayaCode = copy;
 		}
 		return block;
 	}
@@ -668,10 +667,9 @@ public partial class MainForm
 		{
 			return;
 		}
-		stMayaCode.Text = RunCommand(blender: false);
-		stBlenderCode.Text = RunCommand(blender: true);
-		stTips.SetToolTip(stMayaCode, stMayaCode.Text);
-		stTips.SetToolTip(stBlenderCode, stBlenderCode.Text);
+		// The command isn't shown on the page; hovering Copy shows what goes on the clipboard.
+		stTips.SetToolTip(stMayaCode, RunCommand(blender: false));
+		stTips.SetToolTip(stBlenderCode, RunCommand(blender: true));
 	}
 
 	private void CopyRunCommand(bool blender)
