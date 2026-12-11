@@ -15,6 +15,10 @@ Preset contract:
       "maps": { "albedo": "...", "roughness": "...", "normal": "...", ... }
     }
 
+With "Import as ORM" in the app, "maps" holds "orm" (AO in red, Roughness in
+green, Metallic in blue) instead of "ao", "roughness" and "metallic". It is
+split with a Separate Color node.
+
 If no Blender preset exists, the add-on also reads the Maya preset
 (%TEMP%/maya_bridge/material_preset.json): the maps are the same.
 
@@ -37,7 +41,7 @@ Blender 2.83 to 4.x. No external dependencies.
 bl_info = {
     "name": "GL Map Packer Injector",
     "author": "GL Map Packer",
-    "version": (1, 0, 0),
+    "version": (1, 1, 0),
     "blender": (2, 83, 0),
     "location": "View3D > Sidebar > GL Injector",
     "description": "Import a GL Map Packer material preset as a Principled BSDF material",
@@ -97,7 +101,10 @@ SOCKETS = {
 }
 
 # Non-color data maps must not be colour-managed.
-NON_COLOR = {"roughness", "metallic", "normal", "opacity", "ao"}
+NON_COLOR = {"roughness", "metallic", "normal", "opacity", "ao", "orm"}
+
+# Node labels for the image nodes.
+LABELS = {"ao": "AO", "orm": "ORM"}
 
 
 def _socket(node, names):
@@ -118,7 +125,7 @@ def _load_image(path):
 def _image_node(nodes, image, key, location):
     node = nodes.new("ShaderNodeTexImage")
     node.image = image
-    node.label = key.capitalize() if key != "ao" else "AO"
+    node.label = LABELS.get(key, key.capitalize())
     node.name = "GL_" + key
     node.location = location
     try:
@@ -167,7 +174,7 @@ def build_material(preset, multiply_ao=True):
         else:
             images[key] = img
 
-    order = ["albedo", "ao", "roughness", "metallic", "normal", "opacity", "emission"]
+    order = ["albedo", "orm", "ao", "roughness", "metallic", "normal", "opacity", "emission"]
     y = 360
     tex = {}
     for key in order:
@@ -175,11 +182,22 @@ def build_material(preset, multiply_ao=True):
             tex[key] = _image_node(nodes, images[key], key, (-700, y))
             y -= 300
 
+    # Packed ORM: split the channels. Separate maps, if also present, win.
+    ao_out = tex["ao"].outputs["Color"] if "ao" in tex else None
+    if "orm" in tex:
+        r, g, b = _separate_rgb(nodes, links, tex["orm"].outputs["Color"], (-400, tex["orm"].location.y))
+        if ao_out is None:
+            ao_out = r
+        if "roughness" not in tex:
+            links.new(g, _socket(bsdf, SOCKETS["roughness"]))
+        if "metallic" not in tex:
+            links.new(b, _socket(bsdf, SOCKETS["metallic"]))
+
     # Base colour, with AO multiplied in when both exist.
     if "albedo" in tex:
         color_out = tex["albedo"].outputs["Color"]
-        if "ao" in tex and multiply_ao:
-            mix = _multiply_node(nodes, links, color_out, tex["ao"].outputs["Color"])
+        if ao_out is not None and multiply_ao:
+            mix = _multiply_node(nodes, links, color_out, ao_out)
             color_out = mix
         links.new(color_out, bsdf.inputs["Base Color"])
 
@@ -206,6 +224,21 @@ def build_material(preset, multiply_ao=True):
             strength.default_value = 1.0
 
     return mat, missing
+
+
+def _separate_rgb(nodes, links, color, location):
+    """Split a colour into R, G, B outputs. Uses Separate Color (3.3+), else Separate RGB."""
+    try:
+        sep = nodes.new("ShaderNodeSeparateColor")
+        outs = (sep.outputs["Red"], sep.outputs["Green"], sep.outputs["Blue"])
+    except RuntimeError:
+        sep = nodes.new("ShaderNodeSeparateRGB")
+        outs = (sep.outputs["R"], sep.outputs["G"], sep.outputs["B"])
+    links.new(color, sep.inputs[0])
+    sep.label = "ORM"
+    sep.name = "GL_orm_split"
+    sep.location = location
+    return outs
 
 
 def _multiply_node(nodes, links, a, b):

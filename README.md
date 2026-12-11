@@ -25,7 +25,7 @@
 | **Utility** | Adjust: flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. Edit size: tiling (with a seam check), resize (smooth, Lanczos or nearest), upscale ×2/×4 (DeepBump AI or filters) and fill alpha in 5% steps. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
 | **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
-| **Injector** | Pick a material's texture maps, choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender. |
+| **Injector** | Pick a material's texture maps, choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender (optionally packing AO, Roughness and Metallic into one ORM texture). |
 
 Also:
 

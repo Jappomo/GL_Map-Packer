@@ -950,6 +950,9 @@ public partial class MainForm : Form
 
 	private ThemedComboBox softwareCombo;
 
+	// Blender only: pack AO, Roughness and Metallic into one ORM texture and send that.
+	private ThemedCheckBox ormChk;
+
 	private bool IsBlender => softwareCombo != null && softwareCombo.SelectedIndex == 1;
 
 	private void BuildInjectorPage()
@@ -994,6 +997,18 @@ public partial class MainForm : Form
 		shaderCombo = new ThemedComboBox();
 		shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
 		shaderCombo.SelectedIndex = 0;
+		ormChk = new ThemedCheckBox
+		{
+			Text = "Import as ORM (packs AO, Roughness, Metallic)",
+			Checked = Settings.BlenderOrm
+		};
+		ormChk.CheckedChanged += delegate
+		{
+			Settings.BlenderOrm = ormChk.Checked;
+			Settings.Save();
+			injectorStatus.ForeColor = Theme.Current.TextMuted;
+			injectorStatus.Text = InjectorHint();
+		};
 		materialNameField = new LabeledField("Material name (derived)");
 		materialNameField.Box.ReadOnly = true;
 		materialNameField.Value = Settings.MaterialPrefix + "material";
@@ -1026,6 +1041,7 @@ public partial class MainForm : Form
 		injectorMaterialCard.Controls.Add(softwareCombo);
 		injectorMaterialCard.Controls.Add(capShader);
 		injectorMaterialCard.Controls.Add(shaderCombo);
+		injectorMaterialCard.Controls.Add(ormChk);
 		injectorMaterialCard.Controls.Add(materialNameField);
 		injectorMaterialCard.Controls.Add(injectorStatus);
 		injectorMaterialCard.Controls.Add(injectorClearBtn);
@@ -1072,6 +1088,13 @@ public partial class MainForm : Form
 		int min = mw - Pad * 2;
 		int my = Stack(capSoftware, softwareCombo, Pad, injectorMaterialCard.ContentTop, min);
 		my = Stack(capShader, shaderCombo, Pad, my, min);
+		ormChk.Visible = IsBlender;
+		if (ormChk.Visible)
+		{
+			ormChk.Location = new Point(Pad, my - Ui.S(4));
+			ormChk.Width = min;
+			my = ormChk.Bottom + Ui.S(12);
+		}
 		materialNameField.Location = new Point(Pad, my);
 		materialNameField.Width = min;
 		injectorStatus.Location = new Point(Pad, materialNameField.Bottom + Ui.S(10));
@@ -1115,7 +1138,8 @@ public partial class MainForm : Form
 	{
 		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
 		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
-		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + ".";
+		string orm = IsBlender && ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
+		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + "." + orm;
 	}
 
 	private void OnSoftwareChanged()
@@ -1133,9 +1157,10 @@ public partial class MainForm : Form
 		shaderCombo.Enabled = shaderCombo.Items.Count > 1;
 		injectorStatus.ForeColor = Theme.Current.TextMuted;
 		injectorStatus.Text = InjectorHint();
+		LayoutInjectorPage();
 	}
 
-	private void ExportPreset()
+	private async void ExportPreset()
 	{
 		Dictionary<MapType, string> dictionary = CurrentMaps();
 		if (dictionary.Count == 0)
@@ -1147,12 +1172,46 @@ public partial class MainForm : Form
 		string shaderType = (IsBlender ? MaterialPreset.ShaderPrincipled : ((shaderCombo.SelectedIndex != 1) ? MaterialPreset.ShaderOpenPBR : MaterialPreset.ShaderUSD));
 		string text = MaterialPreset.DeriveMaterialName(dictionary);
 		string message = text + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary, software);
+		string ormPath = null;
+		if (IsBlender && ormChk.Checked)
+		{
+			if (MaterialPreset.HasOrmInputs(dictionary))
+			{
+				ormPath = MaterialPreset.OrmPath(dictionary, text);
+				if (!ConfirmReplace(new string[1] { ormPath }))
+				{
+					return;
+				}
+				Dictionary<MapType, string> inputs = dictionary;
+				injectBtn.Enabled = false;
+				try
+				{
+					await Task.Run(() => MaterialPreset.PackOrm(inputs, ormPath));
+				}
+				catch (Exception ex)
+				{
+					injectorStatus.ForeColor = Theme.Current.Danger;
+					injectorStatus.Text = "Packing ORM failed: " + ex.Message;
+					Notifier.Error("Couldn't pack the ORM texture: " + ex.Message);
+					return;
+				}
+				finally
+				{
+					injectBtn.Enabled = true;
+				}
+				dictionary = MaterialPreset.WithoutOrmInputs(dictionary);
+			}
+			else
+			{
+				Notifier.Info("No AO, Roughness or Metallic map to pack; exported without ORM.");
+			}
+		}
+		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary, software, ormPath);
 		try
 		{
 			string path = MaterialPreset.WriteAtomic(json, software);
 			injectorStatus.ForeColor = Theme.Current.TextMuted;
-			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path);
+			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path) + (ormPath == null ? "" : " and " + Path.GetFileName(ormPath));
 			Notifier.Success("Exported the " + text + " preset for " + (IsBlender ? "Blender." : "Maya."));
 		}
 		catch (Exception ex)

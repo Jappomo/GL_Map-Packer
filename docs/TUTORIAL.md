@@ -400,6 +400,8 @@ This creates the shader, its shading group and the file nodes, with color spaces
 
 This builds a Principled BSDF material with an Image Texture node per map: Albedo in sRGB, the other maps as Non-Color, the normal map through a Normal Map node, Opacity on Alpha (with hashed blending) and Emission on the emission color. When an AO map is set, it is multiplied into Base Color (untick **Multiply AO into Base Color** to leave it out). Leave the path field empty to read the `%TEMP%` preset, or pick a preset file. If no Blender preset exists, the add-on reads the Maya one. Importing again rebuilds the same material instead of making a copy.
 
+**Import as ORM (Blender only):** tick it under **Shader type** before **Export preset**. The app packs AO into red, Roughness into green and Metallic into blue, and saves the result as `T_<name>_ORM.png` next to the roughness map (the prefix and `_ORM` suffix come from **Settings > Naming**). A missing map is filled like the Batch pack step: AO and Roughness white, Metallic black. The PNG is 16-bit when any input is. The preset then sends this one texture instead of the three maps, and the add-on splits it with a **Separate Color** node: green to Roughness, blue to Metallic, and red multiplied into Base Color as AO. If the file already exists, the app asks before replacing it (see **Settings > Files**). The checkbox is remembered between sessions.
+
 ---
 
 ## Settings

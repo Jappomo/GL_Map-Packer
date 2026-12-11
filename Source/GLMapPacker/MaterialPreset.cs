@@ -174,7 +174,7 @@ public static class MaterialPreset
 		return stem;
 	}
 
-	public static string BuildJson(string message, string materialName, string shaderType, IDictionary<MapType, string> maps, Software software = Software.Maya)
+	public static string BuildJson(string message, string materialName, string shaderType, IDictionary<MapType, string> maps, Software software = Software.Maya, string ormPath = null)
 	{
 		StringBuilder stringBuilder = new StringBuilder();
 		stringBuilder.Append("{\n");
@@ -191,6 +191,11 @@ public static class MaterialPreset
 			{
 				list.Add(new KeyValuePair<string, string>(Key(mapType), ForwardSlashes(value)));
 			}
+		}
+		// Packed AO / Roughness / Metallic (Blender, Import as ORM).
+		if (!string.IsNullOrEmpty(ormPath))
+		{
+			list.Add(new KeyValuePair<string, string>("orm", ForwardSlashes(ormPath)));
 		}
 		if (list.Count == 0)
 		{
@@ -209,6 +214,86 @@ public static class MaterialPreset
 		}
 		stringBuilder.Append("}\n");
 		return stringBuilder.ToString();
+	}
+
+	// ---------------------------------------------------------------- ORM packing (Blender)
+
+	public static bool HasOrmInputs(IDictionary<MapType, string> maps)
+	{
+		return new MapType[3] { MapType.AO, MapType.Roughness, MapType.Metallic }.Any(t => maps.TryGetValue(t, out var p) && !string.IsNullOrEmpty(p));
+	}
+
+	// Where the packed texture goes: next to the roughness map (else metallic, else AO), named from the
+	// material: M_Rock -> T_Rock_ORM.png (prefixes and the ORM suffix come from Settings > Naming).
+	public static string OrmPath(IDictionary<MapType, string> maps, string materialName)
+	{
+		string source = new MapType[3] { MapType.Roughness, MapType.Metallic, MapType.AO }.Select(t => maps.TryGetValue(t, out var p) ? p : null).First(p => !string.IsNullOrEmpty(p));
+		string baseName = StripTexturePrefix(materialName);
+		if (string.IsNullOrEmpty(baseName))
+		{
+			baseName = "material";
+		}
+		return Path.Combine(Path.GetDirectoryName(source), Settings.TexturePrefix + baseName + Settings.Primary(Settings.MapKind.ORM) + ".png");
+	}
+
+	// Packs AO (R), Roughness (G) and Metallic (B) into one PNG. Missing maps are filled like the Batch
+	// pack step: AO and Roughness white, Metallic black. Maps of different sizes are resampled to the
+	// largest; the PNG is 16-bit when any input is.
+	public static void PackOrm(IDictionary<MapType, string> maps, string target)
+	{
+		MapType[] order = new MapType[3] { MapType.AO, MapType.Roughness, MapType.Metallic };
+		float[] fill = new float[3] { 1f, 1f, 0f };
+		FloatImage[] gray = new FloatImage[3];
+		int w = 0;
+		int h = 0;
+		bool sixteen = false;
+		for (int c = 0; c < 3; c++)
+		{
+			if (maps.TryGetValue(order[c], out var p) && !string.IsNullOrEmpty(p))
+			{
+				FloatImage img = FloatImage.Load(p);
+				sixteen |= img.SourceBitDepth >= 16;
+				gray[c] = img.ToGray();
+				if (img.Width * img.Height > w * h)
+				{
+					w = img.Width;
+					h = img.Height;
+				}
+			}
+		}
+		if (w == 0)
+		{
+			throw new InvalidOperationException("Assign an AO, Roughness or Metallic map to pack.");
+		}
+		FloatImage orm = new FloatImage(w, h, 3);
+		for (int c = 0; c < 3; c++)
+		{
+			FloatImage g = gray[c];
+			if (g != null && (g.Width != w || g.Height != h))
+			{
+				g = g.Resize(w, h);
+			}
+			for (int i = 0; i < w * h; i++)
+			{
+				orm.Data[i * 3 + c] = g == null ? fill[c] : g.Data[i];
+			}
+		}
+		Directory.CreateDirectory(Path.GetDirectoryName(target));
+		PngIO.Write(target, orm, sixteen);
+	}
+
+	// The maps the Blender preset sends when ORM is on: the packed texture replaces AO, Roughness and Metallic.
+	public static Dictionary<MapType, string> WithoutOrmInputs(IDictionary<MapType, string> maps)
+	{
+		Dictionary<MapType, string> rest = new Dictionary<MapType, string>();
+		foreach (KeyValuePair<MapType, string> kv in maps)
+		{
+			if (kv.Key != MapType.AO && kv.Key != MapType.Roughness && kv.Key != MapType.Metallic)
+			{
+				rest[kv.Key] = kv.Value;
+			}
+		}
+		return rest;
 	}
 
 	public static string ForwardSlashes(string path)
