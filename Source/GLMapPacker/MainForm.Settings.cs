@@ -225,6 +225,20 @@ public partial class MainForm
 		StRow(gapBefore, l);
 	}
 
+	// One line of normal (not muted) text.
+	private static Label StText(string text, Font font)
+	{
+		return new Label
+		{
+			Name = "stText",
+			AutoSize = false,
+			Text = text,
+			Font = font,
+			Height = Ui.S(22),
+			AutoEllipsis = true
+		};
+	}
+
 	private void StCaption(string text, int gapBefore = 10)
 	{
 		Label l = Caption(text);
@@ -545,7 +559,9 @@ public partial class MainForm
 		};
 		StRow(0, name);
 		StHint("Texture toolkit for game art: pack, unpack, convert, atlas, validate, batch, rename and send materials to Maya or Blender.", 2);
-		StHint("Settings are saved in " + Settings.FilePath + ".", 12);
+		StRow(16, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
+		StRow(4, StText("The tool is free to use for commercial and non-commercial products.", Ui.Body));
+		StHint("Settings are saved in " + Settings.FilePath + ".", 16);
 		FlatButton tutorial = StButton("Open the tutorial", accent: true);
 		tutorial.Click += delegate
 		{
