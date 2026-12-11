@@ -98,6 +98,9 @@ public partial class MainForm
 
 		// Hint labels wrap: their height is measured at layout time.
 		public bool Wrap;
+
+		// Takes the rest of the section's height (the patch notes).
+		public bool Fill;
 	}
 
 	// ---------------------------------------------------------------- build
@@ -586,6 +589,16 @@ public partial class MainForm
 			}
 		};
 		StRow(18, tutorial, folder, reset);
+		StHeading("Patch notes", 22);
+		PatchNotesView notes = new PatchNotesView();
+		stBuilding.Controls.Add(notes);
+		stRows[stBuilding].Add(new SettingsRow
+		{
+			Cells = new Control[1] { notes },
+			Weights = new float[1] { 1f },
+			GapBefore = Ui.S(8),
+			Fill = true
+		});
 	}
 
 	// ---------------------------------------------------------------- state
@@ -740,6 +753,11 @@ public partial class MainForm
 			float total = row.Weights.Sum();
 			int avail = width - gap * (row.Cells.Length - 1);
 			int rowH = 0;
+			if (row.Fill)
+			{
+				row.Cells[0].Bounds = new Rectangle(0, y, width, Math.Max(Ui.S(120), section.Height - y));
+				continue;
+			}
 			if (row.Wrap)
 			{
 				Label l = (Label)row.Cells[0];

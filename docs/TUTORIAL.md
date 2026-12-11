@@ -388,7 +388,7 @@ Click the **gear** at the top right. Pick a section on the left; every change ap
 - **Bridge folder:** where presets are written; empty uses `%TEMP%`. The importers read `%TEMP%` unless you give them the preset path.
 - **Install Injector.py for Maya** copies the script into `Documents\maya\scripts`. **Save Blender add-on…** saves `Injector_Blender.py`, ready for **Install...** in Blender.
 
-**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens this tutorial or the settings folder, and has **Reset all settings**.
+**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens this tutorial or the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel).
 
 ---
 
