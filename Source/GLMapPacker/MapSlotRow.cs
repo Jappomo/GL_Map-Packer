@@ -18,6 +18,9 @@ public class MapSlotRow : Control, IThemeable
 
 	public event EventHandler Changed;
 
+	// Several files dropped on this row: the page sorts them into the slots by suffix.
+	public event Action<string[]> MultipleDropped;
+
 	public MapSlotRow(MapType slot)
 	{
 		Slot = slot;
@@ -85,7 +88,14 @@ public class MapSlotRow : Control, IThemeable
 		dragHover = false;
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] array && array.Length > 0)
 		{
-			SetPath(array[0]);
+			if (array.Length > 1 && this.MultipleDropped != null)
+			{
+				this.MultipleDropped(array);
+			}
+			else
+			{
+				SetPath(array[0]);
+			}
 		}
 		Invalidate();
 	}

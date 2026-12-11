@@ -373,6 +373,8 @@ Collect a material's textures and send them to Maya or Blender as a ready-made m
 **In GL Map Packer:**
 
 1. Drop textures onto the rows: **Albedo**, **Roughness**, **Metallic** and **Normal**. Tick **Show optional maps** for **AO**, **Opacity** and **Emission**. The **×** clears a row.
+
+   Or drop several files at once, on the **Texture maps** card or on any row: each file goes to the slot its suffix names, using the suffixes in **Settings > Naming** (for example `_BaseColor`, `_Roughness`, `_N`, `_AO`). Files that match no slot, such as an `_ORM` or `_Height` map, and a second file for a slot already filled by the same drop are left out and listed in a message. Rows that no file matched keep what they had, and **Show optional maps** turns on when AO, Opacity or Emission was filled. A single file dropped on a row always goes into that row.
 2. Pick the **Software**: **Maya** or **Blender**.
 3. Pick a **Shader type**. For Maya: **OpenPBR** (`openPBRSurface`) or **USD** (`usdPreviewSurface`). For Blender it is always **Principled BSDF**.
 4. The **Material name** is worked out from the file names. For example, `T_rock_albedo.png` gives `M_rock`.

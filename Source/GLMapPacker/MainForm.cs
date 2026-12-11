@@ -953,6 +953,8 @@ public partial class MainForm : Form
 	// Blender only: pack AO, Roughness and Metallic into one ORM texture and send that.
 	private ThemedCheckBox ormChk;
 
+	private Label injectorDropHint;
+
 	private bool IsBlender => softwareCombo != null && softwareCombo.SelectedIndex == 1;
 
 	private void BuildInjectorPage()
@@ -972,6 +974,7 @@ public partial class MainForm : Form
 			{
 				OnInjectorChanged();
 			};
+			mapSlotRow.MultipleDropped += AutoSortInjectorFiles;
 			slotRows[mapType] = mapSlotRow;
 			injectorMapsCard.Controls.Add(mapSlotRow);
 		}
@@ -985,6 +988,23 @@ public partial class MainForm : Form
 			LayoutInjectorPage();
 		};
 		injectorMapsCard.Controls.Add(showOptionalChk);
+		injectorDropHint = new Label
+		{
+			Name = "capInjectorDrop",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Drop several files at once (on the card or any slot) to sort them by suffix, using the suffixes in Settings > Naming. Files that match no slot are left out."
+		};
+		injectorMapsCard.Controls.Add(injectorDropHint);
+		injectorMapsCard.AllowDrop = true;
+		injectorMapsCard.DragEnter += AtlasDragEnter;
+		injectorMapsCard.DragDrop += delegate(object sender, DragEventArgs e)
+		{
+			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+			{
+				AutoSortInjectorFiles(files);
+			}
+		};
 		capSoftware = Caption("Software");
 		softwareCombo = new ThemedComboBox();
 		softwareCombo.Items.AddRange(new object[2] { "Maya", "Blender" });
@@ -1081,6 +1101,8 @@ public partial class MainForm : Form
 		}
 		showOptionalChk.Location = new Point(Pad, y + Ui.S(8));
 		showOptionalChk.Width = inner;
+		injectorDropHint.Location = new Point(Pad, showOptionalChk.Bottom + Ui.S(10));
+		injectorDropHint.Size = new Size(inner, Ui.S(36));
 		int mx = mapsW + Gap;
 		int mw = Math.Max(side, width - mx);
 		injectorMaterialCard.Location = new Point(mx, 0);
@@ -1117,6 +1139,63 @@ public partial class MainForm : Form
 			}
 		}
 		return dictionary;
+	}
+
+	// Puts each dropped file in the slot its suffix names (Settings > Naming). Files that match no slot
+	// (or a second file for a slot already filled by this drop) are left out and listed.
+	private void AutoSortInjectorFiles(string[] files)
+	{
+		List<string> assigned = new List<string>();
+		List<string> skipped = new List<string>();
+		HashSet<MapType> filled = new HashSet<MapType>();
+		bool optional = false;
+		foreach (string f in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+		{
+			MapType? slot = null;
+			if (File.Exists(f) && AtlasCore.Detect(f, out var map, out _))
+			{
+				slot = map switch
+				{
+					AtlasCore.Map.Albedo => MapType.Albedo,
+					AtlasCore.Map.Roughness => MapType.Roughness,
+					AtlasCore.Map.Metallic => MapType.Metallic,
+					AtlasCore.Map.Normal => MapType.Normal,
+					AtlasCore.Map.AO => MapType.AO,
+					AtlasCore.Map.Opacity => MapType.Opacity,
+					AtlasCore.Map.Emissive => MapType.Emission,
+					_ => null,
+				};
+			}
+			if (slot == null || filled.Contains(slot.Value))
+			{
+				skipped.Add(Path.GetFileName(f));
+				continue;
+			}
+			filled.Add(slot.Value);
+			slotRows[slot.Value].SetPath(f);
+			assigned.Add(MaterialPreset.Label(slot.Value));
+			optional |= !MaterialPreset.IsCore(slot.Value);
+		}
+		if (optional && !showOptionalChk.Checked)
+		{
+			showOptionalChk.Checked = true;
+		}
+		if (assigned.Count == 0)
+		{
+			Notifier.Warning("No file matched a map suffix (Settings > Naming): " + string.Join(", ", skipped));
+		}
+		else
+		{
+			string count = "Assigned " + assigned.Count + (assigned.Count == 1 ? " map" : " maps") + " by suffix.";
+			if (skipped.Count > 0)
+			{
+				Notifier.Info(count + " Not assigned: " + string.Join(", ", skipped));
+			}
+			else
+			{
+				Notifier.Success(count);
+			}
+		}
 	}
 
 	private void OnInjectorChanged()

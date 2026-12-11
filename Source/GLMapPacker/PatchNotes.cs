@@ -38,7 +38,7 @@ public static class PatchNotes
 				"Settings page behind the gear: six themes (Original Light, Original Dark, Paper, Mint, Midnight, Graphite) or Follow Windows, interface size, reduce motion.",
 				"Your own map suffixes and prefixes, used by Batch, Atlas, Convert and the Injector; default normal convention, output format and bit depth.",
 				"Batch tab: a stack of steps over a whole folder (pack by suffix, unpack, flip, resize, convert, PBR auto-correct, rename) with a live preview; sources kept, moved or deleted.",
-				"Injector for Blender: Software choice in the Injector tab and the Injector_Blender.py add-on (Principled BSDF), with Import as ORM.",
+				"Injector for Blender: Software choice in the Injector tab and the Injector_Blender.py add-on (Principled BSDF), with Import as ORM; drop several maps at once to sort them by suffix.",
 				"Validator tab: albedo, metal and roughness checks with warnings on the textures, manual fixes and Auto-correct.",
 				"Atlas tab: layer stack of texture sets packed into one atlas per map type, with a UV layout file.",
 				"Convert tab: Normal to Height (tileable, UV islands, mesh-aware), Height to Normal and Height to AO, in Float32 with 16-bit PNG.",
