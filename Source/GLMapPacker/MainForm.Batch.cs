@@ -448,6 +448,10 @@ public partial class MainForm
 	// The stack, export settings and folder are kept between sessions.
 	private void LoadBatchSession()
 	{
+		if (!Settings.RememberBatch)
+		{
+			return;
+		}
 		try
 		{
 			string stack = Path.Combine(BatchSessionFolder, "batch.glbatch");
@@ -475,6 +479,10 @@ public partial class MainForm
 
 	private void SaveBatchSession()
 	{
+		if (!Settings.RememberBatch)
+		{
+			return;
+		}
 		try
 		{
 			Directory.CreateDirectory(BatchSessionFolder);
@@ -1102,8 +1110,8 @@ public partial class MainForm
 		}
 		bpSourcesHint.Text = bpExport.Sources switch
 		{
-			BatchCore.SourceAction.MoveToRaw => "Files that were processed move into a RAW folder next to them, after their results are saved.",
-			BatchCore.SourceAction.Delete => "Files that were processed go to the Recycle Bin after their results are saved.",
+			BatchCore.SourceAction.MoveToRaw => "Files that were processed move into a " + BatchCore.RawFolder + " folder next to them, after their results are saved.",
+			BatchCore.SourceAction.Delete => (Settings.DeletePermanently ? "Files that were processed are deleted permanently after their results are saved." : "Files that were processed go to the Recycle Bin after their results are saved."),
 			_ => "Source files stay where they are. A result with the same name replaces its file.",
 		};
 		QueueBatchPlan();
@@ -1159,8 +1167,8 @@ public partial class MainForm
 		int n = bpPlan.Outputs.Count;
 		string sources = bpExport.Sources switch
 		{
-			BatchCore.SourceAction.MoveToRaw => " · " + bpPlan.Consumed.Count + " sources move to RAW",
-			BatchCore.SourceAction.Delete => " · " + bpPlan.Consumed.Count + " sources go to the Recycle Bin",
+			BatchCore.SourceAction.MoveToRaw => " · " + bpPlan.Consumed.Count + " sources move to " + BatchCore.RawFolder,
+			BatchCore.SourceAction.Delete => " · " + bpPlan.Consumed.Count + (Settings.DeletePermanently ? " sources are deleted" : " sources go to the Recycle Bin"),
 			_ => "",
 		};
 		bpSummary.Text = bpOps.Count(o => o.Enabled) == 0 ? "The stack is empty" : (n == 0 ? "Nothing to do: no file matches the steps" : n + (n == 1 ? " file to write" : " files to write") + sources + (bpPlan.Notes.Count > 0 ? " · " + bpPlan.Notes.Count + (bpPlan.Notes.Count == 1 ? " note" : " notes") : ""));
@@ -1195,9 +1203,9 @@ public partial class MainForm
 		List<string> confirm = new List<string>();
 		if (bpExport.Sources == BatchCore.SourceAction.Delete && plan.Consumed.Count > 0)
 		{
-			confirm.Add(plan.Consumed.Count + " source " + (plan.Consumed.Count == 1 ? "file goes" : "files go") + " to the Recycle Bin after processing.");
+			confirm.Add(plan.Consumed.Count + " source " + (plan.Consumed.Count == 1 ? "file " : "files ") + (Settings.DeletePermanently ? (plan.Consumed.Count == 1 ? "is" : "are") + " deleted permanently after processing." : (plan.Consumed.Count == 1 ? "goes" : "go") + " to the Recycle Bin after processing."));
 		}
-		if (replaced > 0)
+		if (replaced > 0 && Settings.ConfirmOverwrite)
 		{
 			confirm.Add(replaced + " existing " + (replaced == 1 ? "file is" : "files are") + " replaced.");
 		}
@@ -1233,10 +1241,11 @@ public partial class MainForm
 			}
 			else
 			{
-				string moved = r.Moved > 0 ? ", moved " + r.Moved + " to RAW" : (r.Deleted > 0 ? ", sent " + r.Deleted + " to the Recycle Bin" : "");
+				string moved = r.Moved > 0 ? ", moved " + r.Moved + " to " + BatchCore.RawFolder : (r.Deleted > 0 ? (Settings.DeletePermanently ? ", deleted " + r.Deleted : ", sent " + r.Deleted + " to the Recycle Bin") : "");
 				if (r.Errors.Count == 0)
 				{
 					Notifier.Success("Batch done: wrote " + r.Written + (r.Written == 1 ? " file" : " files") + moved + ".");
+					OpenOutputFolder(r.FirstOutput);
 				}
 				else
 				{

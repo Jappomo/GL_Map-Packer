@@ -587,13 +587,13 @@ public class PreviewBox : Control, IThemeable
 				3 => Color.FromArgb(110, 165, 255),
 				_ => fore,
 			};
-			TextRenderer.DrawText(g, ChannelNames[i], Ui.Label, r, i == channel ? Color.White : c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+			TextRenderer.DrawText(g, ChannelNames[i], Ui.Label, r, i == channel ? p.AccentText : c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 			toolbarHits.Add(new KeyValuePair<Rectangle, int>(r, i));
 			cx += widths[i];
 		}
 		Rectangle fit = new Rectangle(base.Width - m - fitW, m, fitW, h);
 		GfxUtil.FillRounded(g, fit, h / 2, zoom > 1f ? p.Accent : back);
-		TextRenderer.DrawText(g, "Fit", Ui.Label, fit, zoom > 1f ? Color.White : fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+		TextRenderer.DrawText(g, "Fit", Ui.Label, fit, zoom > 1f ? p.AccentText : fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 		toolbarHits.Add(new KeyValuePair<Rectangle, int>(fit, -1));
 		// Size and zoom, bottom left.
 		string info = (string.IsNullOrEmpty(InfoText) ? (image.Width + "×" + image.Height) : InfoText) + "  •  " + (int)Math.Round(ViewScale / Math.Max(0.0001f, PixelRatio) * 100f) + "%";

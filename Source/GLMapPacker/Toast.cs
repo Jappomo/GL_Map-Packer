@@ -36,7 +36,7 @@ public class Toast : Control, IThemeable
 		};
 		anim.Tick += delegate
 		{
-			float t = Math.Min(1f, (float)clock.Elapsed.TotalMilliseconds / 220f);
+			float t = Settings.ReduceMotion ? 1f : Math.Min(1f, (float)clock.Elapsed.TotalMilliseconds / 220f);
 			float e = 1f - (1f - t) * (1f - t) * (1f - t);
 			base.Top = targetTop + (int)((1f - e) * Ui.S(18));
 			if (t >= 1f)

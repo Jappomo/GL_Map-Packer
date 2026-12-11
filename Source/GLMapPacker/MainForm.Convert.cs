@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -262,7 +263,7 @@ public partial class MainForm
 		{
 			cvResolutionCombo.Items.Add(r + " px");
 		}
-		cvResolutionCombo.SelectedIndex = 0;
+		cvResolutionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(Settings.ResolutionOptions, Settings.ConvertResolution));
 		cvResolutionCombo.SelectedIndexChanged += delegate
 		{
 			UpdateConvertStatus();
@@ -276,7 +277,7 @@ public partial class MainForm
 			Options = new string[2] { "8-bit", "16-bit" },
 			Width = Ui.S(122)
 		};
-		cvBitToggle.SelectedIndex = 1;
+		cvBitToggle.SelectedIndex = Settings.Png16 ? 1 : 0;
 		cvBitToggle.SelectedIndexChanged += delegate
 		{
 			UpdateConvertStatus();
@@ -354,7 +355,7 @@ public partial class MainForm
 			Width = CvColumnWidth
 		};
 		combo.Items.AddRange(new object[2] { "OpenGL (Y+)", "DirectX (Y-)" });
-		combo.SelectedIndex = 0;
+		combo.SelectedIndex = Settings.DirectX ? 1 : 0;
 		combo.SelectedIndexChanged += delegate
 		{
 			QueueConvertPreview();
@@ -596,7 +597,7 @@ public partial class MainForm
 	private void GuessConvertMode(string path)
 	{
 		string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-		bool looksNormal = name.Contains("normal") || name.EndsWith("_n") || name.EndsWith("_nrm") || name.EndsWith("_nor");
+		bool looksNormal = name.Contains("normal") || Settings.SuffixList(Settings.MapKind.Normal).Any(sfx => name.EndsWith(sfx.ToLowerInvariant()));
 		if (looksNormal && cvModeCombo.SelectedIndex != 0)
 		{
 			cvModeCombo.SelectedIndex = 0;
@@ -740,13 +741,14 @@ public partial class MainForm
 		ConvertCore.Settings settings = CurrentConvertSettings();
 		string suffix = settings.Mode switch
 		{
-			ConvertCore.Mode.HeightToNormal => "_normal",
-			ConvertCore.Mode.HeightToAO => "_ao",
-			_ => "_height",
+			ConvertCore.Mode.HeightToNormal => Settings.Primary(Settings.MapKind.Normal),
+			ConvertCore.Mode.HeightToAO => Settings.Primary(Settings.MapKind.AO),
+			_ => Settings.Primary(Settings.MapKind.Height),
 		};
 		string path;
 		using (SaveFileDialog saveFileDialog = new SaveFileDialog())
 		{
+			saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 			saveFileDialog.Filter = "PNG|*.png";
 			saveFileDialog.FileName = Path.GetFileNameWithoutExtension(cvPath) + suffix + ".png";
 			saveFileDialog.InitialDirectory = Path.GetDirectoryName(cvPath);
@@ -775,6 +777,7 @@ public partial class MainForm
 				PngIO.Write(path, result, sixteen);
 			});
 			Notifier.Success("Saved " + Path.GetFileName(path) + " (" + outSize.Width + "×" + outSize.Height + ", " + (sixteen ? "16" : "8") + "-bit)");
+			OpenOutputFolder(path);
 		}
 		catch (Exception ex)
 		{

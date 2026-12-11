@@ -1,0 +1,453 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+
+namespace GLMapPacker;
+
+// User preferences, saved as a flat JSON object in %APPDATA%/GLMapPacker/settings.json.
+public static class Settings
+{
+	public enum ThemeMode
+	{
+		Light,
+		Dark,
+		System
+	}
+
+	// Map kinds that have a suffix list in the naming dictionary.
+	public enum MapKind
+	{
+		Albedo,
+		Normal,
+		Roughness,
+		Metallic,
+		AO,
+		ORM,
+		Height,
+		Emission,
+		Opacity
+	}
+
+	public static readonly MapKind[] MapKinds = (MapKind[])Enum.GetValues(typeof(MapKind));
+
+	public static readonly int[] ScaleOptions = new int[6] { 0, 100, 125, 150, 175, 200 };
+
+	public static readonly int[] ResolutionOptions = new int[5] { 0, 512, 1024, 2048, 4096 };
+
+	// Appearance
+	public static ThemeMode Mode = ThemeMode.Dark;
+
+	public static string LightTheme = "Original Light";
+
+	public static string DarkTheme = "Original Dark";
+
+	public static int UiScale;
+
+	public static bool ReduceMotion;
+
+	// Textures
+	public static bool DirectX;
+
+	public static ImageCore.OutputFormat Format = ImageCore.OutputFormat.Png;
+
+	public static bool Png16 = true;
+
+	public static int ConvertResolution;
+
+	// Naming
+	public static string TexturePrefix = "T_";
+
+	public static string MaterialPrefix = "M_";
+
+	public static readonly Dictionary<MapKind, string> Suffixes = DefaultSuffixes();
+
+	// Files
+	public static string RawFolder = "RAW";
+
+	public static bool DeletePermanently;
+
+	public static bool ConfirmOverwrite = true;
+
+	public static bool OpenFolderAfterSave;
+
+	public static bool RememberBatch = true;
+
+	// Injector
+	public static bool BlenderDefault;
+
+	public static string BridgeFolder = "";
+
+	public static string FolderPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GLMapPacker");
+
+	public static string FilePath => Path.Combine(FolderPath, "settings.json");
+
+	public static Dictionary<MapKind, string> DefaultSuffixes()
+	{
+		return new Dictionary<MapKind, string>
+		{
+			{ MapKind.Albedo, "_BaseColor, _Albedo, _Diffuse, _Diff, _Color, _Col, _BC, _A, _D" },
+			{ MapKind.Normal, "_Normal, _NormalGL, _NormalDX, _Nrm, _Nor, _Norm, _N" },
+			{ MapKind.Roughness, "_Roughness, _Rough, _Rgh" },
+			{ MapKind.Metallic, "_Metallic, _Metalness, _Metal, _Mtl" },
+			{ MapKind.AO, "_AO, _AmbientOcclusion, _Occlusion, _Occ" },
+			{ MapKind.ORM, "_ORM, _ARM" },
+			{ MapKind.Height, "_Height, _Displacement, _Disp, _Bump" },
+			{ MapKind.Emission, "_Emissive, _Emission, _Emit, _Glow" },
+			{ MapKind.Opacity, "_Opacity, _Alpha, _Transparency" }
+		};
+	}
+
+	public static string KindLabel(MapKind k)
+	{
+		return k switch
+		{
+			MapKind.AO => "Ambient Occlusion",
+			MapKind.ORM => "ORM (packed)",
+			_ => k.ToString(),
+		};
+	}
+
+	// "_BaseColor, _Albedo" -> ["_BaseColor", "_Albedo"], in the order typed.
+	public static string[] SuffixList(MapKind k)
+	{
+		Suffixes.TryGetValue(k, out var text);
+		string[] list = (text ?? "").Split(new char[2] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
+		return list.Length > 0 ? list : DefaultSuffixes()[k].Split(',').Select(s => s.Trim()).ToArray();
+	}
+
+	// The suffix used when naming new files (the first in the list), e.g. "_AO".
+	public static string Primary(MapKind k)
+	{
+		return SuffixList(k)[0];
+	}
+
+	public static string SuffixText(MapKind k)
+	{
+		return string.Join(", ", SuffixList(k));
+	}
+
+	// Bridge root: the chosen folder, or the system temp folder.
+	public static string BridgeRoot => string.IsNullOrWhiteSpace(BridgeFolder) ? Path.GetTempPath() : BridgeFolder.Trim();
+
+	public static string SafeRawFolder
+	{
+		get
+		{
+			string name = (RawFolder ?? "").Trim();
+			// Windows' rules everywhere, so a name typed here always works on Windows.
+			foreach (char c in Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?*"))
+			{
+				name = name.Replace(c.ToString(), "");
+			}
+			return name.Trim('.', ' ').Length == 0 ? "RAW" : name;
+		}
+	}
+
+	public static void ResetAll()
+	{
+		Mode = ThemeMode.Dark;
+		LightTheme = "Original Light";
+		DarkTheme = "Original Dark";
+		UiScale = 0;
+		ReduceMotion = false;
+		DirectX = false;
+		Format = ImageCore.OutputFormat.Png;
+		Png16 = true;
+		ConvertResolution = 0;
+		TexturePrefix = "T_";
+		MaterialPrefix = "M_";
+		ResetSuffixes();
+		RawFolder = "RAW";
+		DeletePermanently = false;
+		ConfirmOverwrite = true;
+		OpenFolderAfterSave = false;
+		RememberBatch = true;
+		BlenderDefault = false;
+		BridgeFolder = "";
+	}
+
+	public static void ResetSuffixes()
+	{
+		Suffixes.Clear();
+		foreach (KeyValuePair<MapKind, string> p in DefaultSuffixes())
+		{
+			Suffixes[p.Key] = p.Value;
+		}
+	}
+
+	// ---------------------------------------------------------------- persistence
+
+	public static void Load()
+	{
+		Dictionary<string, string> d;
+		try
+		{
+			if (!File.Exists(FilePath))
+			{
+				return;
+			}
+			d = ParseFlatJson(File.ReadAllText(FilePath, Encoding.UTF8));
+		}
+		catch (Exception)
+		{
+			return;
+		}
+		Mode = EnumOf(d, "theme.mode", Mode);
+		LightTheme = Str(d, "theme.light", LightTheme);
+		DarkTheme = Str(d, "theme.dark", DarkTheme);
+		UiScale = Int(d, "ui.scale", UiScale);
+		if (Array.IndexOf(ScaleOptions, UiScale) < 0)
+		{
+			UiScale = 0;
+		}
+		ReduceMotion = Bool(d, "ui.reduceMotion", ReduceMotion);
+		DirectX = Bool(d, "textures.directX", DirectX);
+		Format = EnumOf(d, "textures.format", Format);
+		Png16 = Bool(d, "textures.png16", Png16);
+		ConvertResolution = Int(d, "textures.convertResolution", ConvertResolution);
+		if (Array.IndexOf(ResolutionOptions, ConvertResolution) < 0)
+		{
+			ConvertResolution = 0;
+		}
+		TexturePrefix = Str(d, "naming.texturePrefix", TexturePrefix);
+		MaterialPrefix = Str(d, "naming.materialPrefix", MaterialPrefix);
+		foreach (MapKind k in MapKinds)
+		{
+			Suffixes[k] = Str(d, "naming.suffix." + k, Suffixes[k]);
+		}
+		RawFolder = Str(d, "files.rawFolder", RawFolder);
+		DeletePermanently = Bool(d, "files.deletePermanently", DeletePermanently);
+		ConfirmOverwrite = Bool(d, "files.confirmOverwrite", ConfirmOverwrite);
+		OpenFolderAfterSave = Bool(d, "files.openFolderAfterSave", OpenFolderAfterSave);
+		RememberBatch = Bool(d, "files.rememberBatch", RememberBatch);
+		BlenderDefault = Bool(d, "injector.blenderDefault", BlenderDefault);
+		BridgeFolder = Str(d, "injector.bridgeFolder", BridgeFolder);
+	}
+
+	public static void Save()
+	{
+		List<KeyValuePair<string, object>> v = new List<KeyValuePair<string, object>>
+		{
+			P("theme.mode", Mode.ToString()),
+			P("theme.light", LightTheme),
+			P("theme.dark", DarkTheme),
+			P("ui.scale", UiScale),
+			P("ui.reduceMotion", ReduceMotion),
+			P("textures.directX", DirectX),
+			P("textures.format", Format.ToString()),
+			P("textures.png16", Png16),
+			P("textures.convertResolution", ConvertResolution),
+			P("naming.texturePrefix", TexturePrefix),
+			P("naming.materialPrefix", MaterialPrefix)
+		};
+		foreach (MapKind k in MapKinds)
+		{
+			v.Add(P("naming.suffix." + k, Suffixes[k]));
+		}
+		v.Add(P("files.rawFolder", RawFolder));
+		v.Add(P("files.deletePermanently", DeletePermanently));
+		v.Add(P("files.confirmOverwrite", ConfirmOverwrite));
+		v.Add(P("files.openFolderAfterSave", OpenFolderAfterSave));
+		v.Add(P("files.rememberBatch", RememberBatch));
+		v.Add(P("injector.blenderDefault", BlenderDefault));
+		v.Add(P("injector.bridgeFolder", BridgeFolder));
+		StringBuilder sb = new StringBuilder("{\n");
+		for (int i = 0; i < v.Count; i++)
+		{
+			object val = v[i].Value;
+			string text = val is bool b ? (b ? "true" : "false") : (val is int n ? n.ToString(CultureInfo.InvariantCulture) : Quote((string)val ?? ""));
+			sb.Append("  ").Append(Quote(v[i].Key)).Append(": ").Append(text).Append(i < v.Count - 1 ? ",\n" : "\n");
+		}
+		sb.Append("}\n");
+		try
+		{
+			Directory.CreateDirectory(FolderPath);
+			string tmp = FilePath + ".tmp";
+			File.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+			if (File.Exists(FilePath))
+			{
+				File.Delete(FilePath);
+			}
+			File.Move(tmp, FilePath);
+		}
+		catch (Exception)
+		{
+		}
+	}
+
+	private static KeyValuePair<string, object> P(string k, object v)
+	{
+		return new KeyValuePair<string, object>(k, v);
+	}
+
+	private static string Str(Dictionary<string, string> d, string k, string def)
+	{
+		return d.TryGetValue(k, out var v) && v != null ? v : def;
+	}
+
+	private static bool Bool(Dictionary<string, string> d, string k, bool def)
+	{
+		return d.TryGetValue(k, out var v) ? v == "true" : def;
+	}
+
+	private static int Int(Dictionary<string, string> d, string k, int def)
+	{
+		return d.TryGetValue(k, out var v) && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : def;
+	}
+
+	private static T EnumOf<T>(Dictionary<string, string> d, string k, T def) where T : struct
+	{
+		return d.TryGetValue(k, out var v) && System.Enum.TryParse<T>(v, out var r) && System.Enum.IsDefined(typeof(T), r) ? r : def;
+	}
+
+	private static string Quote(string s)
+	{
+		StringBuilder sb = new StringBuilder("\"");
+		foreach (char c in s)
+		{
+			switch (c)
+			{
+			case '"':
+				sb.Append("\\\"");
+				break;
+			case '\\':
+				sb.Append("\\\\");
+				break;
+			case '\n':
+				sb.Append("\\n");
+				break;
+			case '\r':
+				sb.Append("\\r");
+				break;
+			case '\t':
+				sb.Append("\\t");
+				break;
+			default:
+				if (c < ' ')
+				{
+					sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+				}
+				else
+				{
+					sb.Append(c);
+				}
+				break;
+			}
+		}
+		return sb.Append('"').ToString();
+	}
+
+	// Reads {"key": "text" | number | true | false | null, ...}; values come back as their raw text.
+	internal static Dictionary<string, string> ParseFlatJson(string json)
+	{
+		Dictionary<string, string> d = new Dictionary<string, string>();
+		int i = 0;
+		Skip(json, ref i);
+		Expect(json, ref i, '{');
+		Skip(json, ref i);
+		if (i < json.Length && json[i] == '}')
+		{
+			return d;
+		}
+		while (true)
+		{
+			Skip(json, ref i);
+			string key = ReadString(json, ref i);
+			Skip(json, ref i);
+			Expect(json, ref i, ':');
+			Skip(json, ref i);
+			string value;
+			if (json[i] == '"')
+			{
+				value = ReadString(json, ref i);
+			}
+			else
+			{
+				int start = i;
+				while (i < json.Length && ",}".IndexOf(json[i]) < 0 && !char.IsWhiteSpace(json[i]))
+				{
+					i++;
+				}
+				value = json.Substring(start, i - start);
+				if (value == "null")
+				{
+					value = null;
+				}
+			}
+			d[key] = value;
+			Skip(json, ref i);
+			if (json[i] == ',')
+			{
+				i++;
+				continue;
+			}
+			Expect(json, ref i, '}');
+			return d;
+		}
+	}
+
+	private static void Skip(string s, ref int i)
+	{
+		while (i < s.Length && char.IsWhiteSpace(s[i]))
+		{
+			i++;
+		}
+	}
+
+	private static void Expect(string s, ref int i, char c)
+	{
+		if (i >= s.Length || s[i] != c)
+		{
+			throw new FormatException("Expected '" + c + "'");
+		}
+		i++;
+	}
+
+	private static string ReadString(string s, ref int i)
+	{
+		Expect(s, ref i, '"');
+		StringBuilder sb = new StringBuilder();
+		while (true)
+		{
+			char c = s[i++];
+			if (c == '"')
+			{
+				return sb.ToString();
+			}
+			if (c != '\\')
+			{
+				sb.Append(c);
+				continue;
+			}
+			char e = s[i++];
+			switch (e)
+			{
+			case 'n':
+				sb.Append('\n');
+				break;
+			case 'r':
+				sb.Append('\r');
+				break;
+			case 't':
+				sb.Append('\t');
+				break;
+			case 'b':
+				sb.Append('\b');
+				break;
+			case 'f':
+				sb.Append('\f');
+				break;
+			case 'u':
+				sb.Append((char)Convert.ToInt32(s.Substring(i, 4), 16));
+				i += 4;
+				break;
+			default:
+				sb.Append(e);
+				break;
+			}
+		}
+	}
+}

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace GLMapPacker;
@@ -32,28 +33,24 @@ public static class MaterialPreset
 
 	public static string DisplayPath(Software software)
 	{
-		return "%TEMP%/" + BridgeFolder(software) + "/material_preset.json";
+		string root = string.IsNullOrWhiteSpace(Settings.BridgeFolder) ? "%TEMP%" : ForwardSlashes(Settings.BridgeFolder.Trim().TrimEnd('/', '\\'));
+		return root + "/" + BridgeFolder(software) + "/material_preset.json";
 	}
 
-	private static readonly Dictionary<MapType, string[]> Suffixes = new Dictionary<MapType, string[]>
+	// Suffixes stripped from file names to get the material name (Settings > Naming).
+	private static Settings.MapKind KindOf(MapType t)
 	{
+		return t switch
 		{
-			MapType.Albedo,
-			new string[4] { "_albedo", "_basecolor", "_diffuse", "_color" }
-		},
-		{
-			MapType.Roughness,
-			new string[2] { "_roughness", "_rough" }
-		},
-		{
-			MapType.Metallic,
-			new string[2] { "_metallic", "_metal" }
-		},
-		{
-			MapType.Normal,
-			new string[2] { "_normal", "_nrm" }
-		}
-	};
+			MapType.Albedo => Settings.MapKind.Albedo,
+			MapType.Roughness => Settings.MapKind.Roughness,
+			MapType.Metallic => Settings.MapKind.Metallic,
+			MapType.Normal => Settings.MapKind.Normal,
+			MapType.AO => Settings.MapKind.AO,
+			MapType.Opacity => Settings.MapKind.Opacity,
+			_ => Settings.MapKind.Emission,
+		};
+	}
 
 	public static string Key(MapType t)
 	{
@@ -90,7 +87,7 @@ public static class MaterialPreset
 		string text = PickSourceForName(maps, out chosenType);
 		if (string.IsNullOrEmpty(text))
 		{
-			return "M_material";
+			return Settings.MaterialPrefix + "material";
 		}
 		string stem = FileStemCrossPlatform(text);
 		string name = StripKnownSuffix(stem, chosenType);
@@ -99,7 +96,7 @@ public static class MaterialPreset
 		{
 			name = "material";
 		}
-		return "M_" + name;
+		return Settings.MaterialPrefix + name;
 	}
 
 	private static string StripTexturePrefix(string name)
@@ -112,10 +109,10 @@ public static class MaterialPreset
 		while (flag)
 		{
 			flag = false;
-			string[] array = new string[2] { "t_", "m_" };
+			string[] array = new string[2] { Settings.TexturePrefix, Settings.MaterialPrefix };
 			foreach (string text in array)
 			{
-				if (name.Length >= text.Length && name.Substring(0, text.Length).Equals(text, StringComparison.OrdinalIgnoreCase))
+				if (!string.IsNullOrEmpty(text) && name.Length >= text.Length && name.Substring(0, text.Length).Equals(text, StringComparison.OrdinalIgnoreCase))
 				{
 					name = name.Substring(text.Length);
 					flag = true;
@@ -163,9 +160,9 @@ public static class MaterialPreset
 
 	private static string StripKnownSuffix(string stem, MapType type)
 	{
-		if (Suffixes.TryGetValue(type, out var value))
 		{
-			string[] array = value;
+			// Longest first, so "_Normal" is stripped before "_N" could match.
+			string[] array = Settings.SuffixList(KindOf(type)).OrderByDescending(x => x.Length).ToArray();
 			foreach (string text in array)
 			{
 				if (stem.EndsWith(text, StringComparison.OrdinalIgnoreCase))
@@ -275,7 +272,7 @@ public static class MaterialPreset
 
 	public static string TargetPath(Software software = Software.Maya)
 	{
-		string path = Path.Combine(Path.GetTempPath(), BridgeFolder(software));
+		string path = Path.Combine(Settings.BridgeRoot, BridgeFolder(software));
 		return Path.Combine(path, "material_preset.json");
 	}
 

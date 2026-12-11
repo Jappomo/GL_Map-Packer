@@ -91,29 +91,37 @@ public static class AtlasCore
 
 	// ---------------------------------------------------------------- file names
 
-	// Suffixes per map type, longest first so "_basecolor" wins over "_color".
-	private static readonly KeyValuePair<string, Map>[] Suffixes = BuildSuffixes();
+	// Suffixes per map type from Settings > Naming, longest first so "_basecolor" wins over "_color".
+	private static KeyValuePair<string, Map>[] Suffixes => BuildSuffixes();
+
+	private static Settings.MapKind KindOf(Map m)
+	{
+		return m switch
+		{
+			Map.Albedo => Settings.MapKind.Albedo,
+			Map.Normal => Settings.MapKind.Normal,
+			Map.ORM => Settings.MapKind.ORM,
+			Map.Roughness => Settings.MapKind.Roughness,
+			Map.AO => Settings.MapKind.AO,
+			Map.Metallic => Settings.MapKind.Metallic,
+			Map.Emissive => Settings.MapKind.Emission,
+			Map.Opacity => Settings.MapKind.Opacity,
+			_ => Settings.MapKind.Height,
+		};
+	}
 
 	private static KeyValuePair<string, Map>[] BuildSuffixes()
 	{
-		Dictionary<Map, string[]> table = new Dictionary<Map, string[]>
-		{
-			{ Map.Albedo, new string[] { "albedo", "basecolor", "base_color", "basecolour", "diffuse", "diff", "color", "colour", "col", "bc" } },
-			{ Map.Normal, new string[] { "normal", "normalgl", "normal_gl", "normaldx", "normal_dx", "nrm", "nor", "norm", "n" } },
-			{ Map.ORM, new string[] { "orm", "arm", "occlusionroughnessmetallic" } },
-			{ Map.Roughness, new string[] { "roughness", "rough", "rgh" } },
-			{ Map.AO, new string[] { "ao", "ambientocclusion", "ambient_occlusion", "occlusion", "occ" } },
-			{ Map.Metallic, new string[] { "metallic", "metalness", "metal", "mtl" } },
-			{ Map.Emissive, new string[] { "emissive", "emission", "emit", "glow" } },
-			{ Map.Opacity, new string[] { "opacity", "alpha", "transparency" } },
-			{ Map.Height, new string[] { "height", "displacement", "disp", "bump" } }
-		};
 		List<KeyValuePair<string, Map>> list = new List<KeyValuePair<string, Map>>();
-		foreach (KeyValuePair<Map, string[]> t in table)
+		foreach (Map m in (Map[])Enum.GetValues(typeof(Map)))
 		{
-			foreach (string s in t.Value)
+			foreach (string s in Settings.SuffixList(KindOf(m)))
 			{
-				list.Add(new KeyValuePair<string, Map>(s, t.Key));
+				string key = s.TrimStart('_', '-', '.', ' ').ToLowerInvariant();
+				if (key.Length > 0)
+				{
+					list.Add(new KeyValuePair<string, Map>(key, m));
+				}
 			}
 		}
 		return list.OrderByDescending(p => p.Key.Length).ToArray();
@@ -145,27 +153,22 @@ public static class AtlasCore
 	private static string CleanName(string s)
 	{
 		s = s.Trim('_', '-', '.', ' ');
-		if (s.Length > 2 && (s.StartsWith("T_", StringComparison.OrdinalIgnoreCase) || s.StartsWith("M_", StringComparison.OrdinalIgnoreCase)))
+		foreach (string prefix in new string[2] { Settings.TexturePrefix, Settings.MaterialPrefix })
 		{
-			s = s.Substring(2);
+			if (!string.IsNullOrEmpty(prefix) && s.Length > prefix.Length && s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+			{
+				s = s.Substring(prefix.Length);
+				break;
+			}
 		}
 		return s.Length == 0 ? "material" : s;
 	}
 
+	// Name part used for exported atlas files: the first suffix in Settings > Naming, e.g. "BaseColor".
 	public static string Suffix(Map m)
 	{
-		return m switch
-		{
-			Map.Albedo => "BaseColor",
-			Map.Normal => "Normal",
-			Map.ORM => "ORM",
-			Map.Roughness => "Roughness",
-			Map.AO => "AO",
-			Map.Metallic => "Metallic",
-			Map.Emissive => "Emissive",
-			Map.Opacity => "Opacity",
-			_ => "Height",
-		};
+		string s = Settings.Primary(KindOf(m)).TrimStart('_', '-', '.', ' ');
+		return s.Length > 0 ? s : m.ToString();
 	}
 
 	public static string ShortLabel(Map m)

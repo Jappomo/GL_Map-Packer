@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace GLMapPacker;
 
@@ -14,7 +16,6 @@ public partial class MainForm : Form
 
 	private Panel header;
 
-	private ThemeToggle toggle;
 
 	private TabStrip tabs;
 
@@ -178,7 +179,7 @@ public partial class MainForm : Form
 		statusBar = new StatusBar
 		{
 			Dock = DockStyle.Bottom,
-			RightText = "GL Map Packer " + AppVersion + "  •  Float32 processing  •  16-bit PNG"
+			RightText = StatusRightText()
 		};
 		toast = new Toast
 		{
@@ -210,6 +211,9 @@ public partial class MainForm : Form
 	protected override void OnFormClosed(FormClosedEventArgs e)
 	{
 		Notifier.Posted -= OnNotice;
+		SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+		stSaveTimer.Stop();
+		Settings.Save();
 		SaveBatchSession();
 		base.OnFormClosed(e);
 	}
@@ -230,11 +234,12 @@ public partial class MainForm : Form
 			Height = Ui.S(64)
 		};
 		header.Paint += PaintHeader;
-		toggle = new ThemeToggle();
-		toggle.Toggled += delegate
+		gear = new GearButton();
+		gear.Click += delegate
 		{
-			ApplyTheme();
+			ToggleSettings();
 		};
+		new ToolTip().SetToolTip(gear, "Settings");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
 		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Batch", "Injector" };
@@ -243,9 +248,13 @@ public partial class MainForm : Form
 		tabs.Width = tabs.PreferredWidth;
 		tabs.SelectedIndexChanged += delegate
 		{
-			ShowPage(tabs.SelectedIndex);
+			// -1 means the settings page took over; the page is already showing.
+			if (tabs.SelectedIndex >= 0)
+			{
+				ShowPage(tabs.SelectedIndex);
+			}
 		};
-		header.Controls.Add(toggle);
+		header.Controls.Add(gear);
 		header.Controls.Add(tabs);
 		header.Resize += delegate
 		{
@@ -256,7 +265,7 @@ public partial class MainForm : Form
 	private void LayoutHeader()
 	{
 		tabs.Location = new Point(Ui.S(24), (header.Height - tabs.Height) / 2);
-		toggle.Location = new Point(header.Width - Ui.S(24) - toggle.Width, (header.Height - toggle.Height) / 2);
+		gear.Location = new Point(header.Width - Ui.S(24) - gear.Width, (header.Height - gear.Height) / 2);
 	}
 
 	// The header's bottom border (the app name and icon are in the title bar).
@@ -286,6 +295,7 @@ public partial class MainForm : Form
 		BuildUtilityPage();
 		BuildRenamerPage();
 		BuildInjectorPage();
+		BuildSettingsPage();
 		pageHost.Controls.Add(pagePack);
 		pageHost.Controls.Add(pageUnpack);
 		pageHost.Controls.Add(pageConvert);
@@ -295,6 +305,7 @@ public partial class MainForm : Form
 		pageHost.Controls.Add(pageUtility);
 		pageHost.Controls.Add(pageRenamer);
 		pageHost.Controls.Add(pageInjector);
+		pageHost.Controls.Add(pageSettings);
 	}
 
 	private void ShowPage(int index)
@@ -308,9 +319,21 @@ public partial class MainForm : Form
 		pageRenamer.Visible = index == 6;
 		pageBatch.Visible = index == 7;
 		pageInjector.Visible = index == 8;
-		if (tabs.SelectedIndex != index)
+		pageSettings.Visible = index == SettingsPageIndex;
+		currentPage = index;
+		gear.Active = index == SettingsPageIndex;
+		if (index != SettingsPageIndex)
 		{
-			tabs.SelectedIndex = index;
+			lastPage = index;
+		}
+		else
+		{
+			LayoutSettingsPage();
+		}
+		int tab = index == SettingsPageIndex ? -1 : index;
+		if (tabs.SelectedIndex != tab)
+		{
+			tabs.SelectedIndex = tab;
 		}
 	}
 
@@ -388,7 +411,7 @@ public partial class MainForm : Form
 		capFormat = Caption("Format");
 		formatCombo = new ThemedComboBox();
 		formatCombo.Items.AddRange(OutputFormats);
-		formatCombo.SelectedIndex = 0;
+		formatCombo.SelectedIndex = FormatIndex(Settings.Format);
 		packProgress = new ThemedProgress();
 		packBtn = new FlatButton
 		{
@@ -507,6 +530,7 @@ public partial class MainForm : Form
 		}
 		ImageCore.OutputFormat outputFormat = SelectedFormat(formatCombo);
 		using SaveFileDialog saveFileDialog = new SaveFileDialog();
+		saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 		saveFileDialog.Filter = FilterFor(outputFormat);
 		saveFileDialog.FileName = "packed" + ImageCore.ExtensionFor(outputFormat);
 		if (saveFileDialog.ShowDialog() == DialogResult.OK)
@@ -515,6 +539,7 @@ public partial class MainForm : Form
 			{
 				ImageCore.Save(packedImage, saveFileDialog.FileName, ImageCore.FormatFromExtension(saveFileDialog.FileName, outputFormat));
 				Notifier.Success("Saved " + Path.GetFileName(saveFileDialog.FileName));
+				OpenOutputFolder(saveFileDialog.FileName);
 			}
 			catch (Exception ex)
 			{
@@ -676,6 +701,15 @@ public partial class MainForm : Form
 		}
 		bool autoSameFolder = sameFolderChk.Checked;
 		ChannelView[] array = new ChannelView[4] { viewR, viewG, viewB, viewA };
+		if (autoSameFolder && unpackPath != null)
+		{
+			string dir = Path.GetDirectoryName(unpackPath);
+			string stem = Path.GetFileNameWithoutExtension(unpackPath);
+			if (!ConfirmReplace(array.Select(v => Path.Combine(dir, stem + v.Suffix + ".png"))))
+			{
+				return;
+			}
+		}
 		foreach (ChannelView channelView in array)
 		{
 			channelView.Save(autoSameFolder);
@@ -683,6 +717,7 @@ public partial class MainForm : Form
 		if (autoSameFolder && unpackPath != null)
 		{
 			Notifier.Success("Saved 4 channels next to " + Path.GetFileName(unpackPath));
+			OpenOutputFolder(Path.Combine(Path.GetDirectoryName(unpackPath), Path.GetFileNameWithoutExtension(unpackPath) + viewR.Suffix + ".png"));
 		}
 	}
 
@@ -717,7 +752,7 @@ public partial class MainForm : Form
 		capUtilFormat = Caption("Format");
 		utilFormatCombo = new ThemedComboBox();
 		utilFormatCombo.Items.AddRange(OutputFormats);
-		utilFormatCombo.SelectedIndex = 0;
+		utilFormatCombo.SelectedIndex = FormatIndex(Settings.Format);
 		utilLoadBtn = new FlatButton
 		{
 			Text = "Load texture",
@@ -854,6 +889,7 @@ public partial class MainForm : Form
 		}
 		ImageCore.OutputFormat outputFormat = SelectedFormat(utilFormatCombo);
 		using SaveFileDialog saveFileDialog = new SaveFileDialog();
+		saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 		saveFileDialog.Filter = FilterFor(outputFormat);
 		string text = ((utilPath == null) ? "texture" : Path.GetFileNameWithoutExtension(utilPath));
 		saveFileDialog.FileName = text + "_util" + ImageCore.ExtensionFor(outputFormat);
@@ -867,6 +903,7 @@ public partial class MainForm : Form
 			{
 				ImageCore.Save(utilImage, saveFileDialog.FileName, ImageCore.FormatFromExtension(saveFileDialog.FileName, outputFormat));
 				Notifier.Success("Saved " + Path.GetFileName(saveFileDialog.FileName));
+				OpenOutputFolder(saveFileDialog.FileName);
 			}
 			catch (Exception ex)
 			{
@@ -1158,7 +1195,7 @@ public partial class MainForm : Form
 		shaderCombo.SelectedIndex = 0;
 		materialNameField = new LabeledField("Material name (derived)");
 		materialNameField.Box.ReadOnly = true;
-		materialNameField.Value = "M_material";
+		materialNameField.Value = Settings.MaterialPrefix + "material";
 		injectorClearBtn = new FlatButton
 		{
 			Text = "Clear",
@@ -1183,6 +1220,7 @@ public partial class MainForm : Form
 			Text = InjectorHint(),
 			Font = Ui.Small
 		};
+		softwareCombo.SelectedIndex = Settings.BlenderDefault ? 1 : 0;
 		injectorMaterialCard.Controls.Add(capSoftware);
 		injectorMaterialCard.Controls.Add(softwareCombo);
 		injectorMaterialCard.Controls.Add(capShader);
@@ -1269,7 +1307,7 @@ public partial class MainForm : Form
 			slotRow.Value.Clear();
 		}
 		shaderCombo.SelectedIndex = 0;
-		materialNameField.Value = "M_material";
+		materialNameField.Value = Settings.MaterialPrefix + "material";
 	}
 
 	private string InjectorHint()
@@ -1356,7 +1394,7 @@ public partial class MainForm : Form
 		BackColor = current.AppBackground;
 		header.BackColor = current.Surface;
 		pageHost.BackColor = current.AppBackground;
-		Panel[] array = new Panel[9] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector };
+		Panel[] array = new Panel[10] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector, pageSettings };
 		foreach (Panel panel in array)
 		{
 			panel.BackColor = current.AppBackground;
@@ -1374,6 +1412,7 @@ public partial class MainForm : Form
 		LayoutUtilityPage();
 		LayoutRenamerPage();
 		LayoutInjectorPage();
+		LayoutSettingsPage();
 		Invalidate(invalidateChildren: true);
 	}
 

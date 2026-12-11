@@ -406,7 +406,7 @@ public class BatchStackList : Control, IThemeable
 		{
 			g.FillEllipse(b, badge);
 		}
-		TextRenderer.DrawText(g, (position + 1).ToString(), Ui.Label, badge, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+		TextRenderer.DrawText(g, (position + 1).ToString(), Ui.Label, badge, op.Enabled ? p.AccentText : Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 		Rectangle toggle = ToggleRect(row);
 		int textX = badge.Right + Ui.S(10);
 		int textW = toggle.X - Ui.S(8) - textX;

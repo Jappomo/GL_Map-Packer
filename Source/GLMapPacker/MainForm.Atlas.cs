@@ -170,7 +170,7 @@ public partial class MainForm
 		atCapExport = Caption("Export");
 		atFormatCombo = new ThemedComboBox();
 		atFormatCombo.Items.AddRange(new object[2] { "PNG", "TGA" });
-		atFormatCombo.SelectedIndex = 0;
+		atFormatCombo.SelectedIndex = Settings.Format == ImageCore.OutputFormat.Tga ? 1 : 0;
 		atFormatCombo.SelectedIndexChanged += delegate
 		{
 			atBitToggle.Enabled = atFormatCombo.SelectedIndex == 0;
@@ -180,6 +180,8 @@ public partial class MainForm
 		{
 			Options = new string[2] { "8-bit", "16-bit" }
 		};
+		atBitToggle.SelectedIndex = Settings.Png16 ? 1 : 0;
+		atBitToggle.Enabled = atFormatCombo.SelectedIndex == 0;
 		atProgress = new ThemedProgress();
 		atExportBtn = new FlatButton
 		{
@@ -619,6 +621,8 @@ public partial class MainForm
 		string path;
 		using (SaveFileDialog dialog = new SaveFileDialog())
 		{
+			// Several files are written, so overwrites are checked for all of them below.
+			dialog.OverwritePrompt = false;
 			dialog.Filter = png ? "PNG|*.png" : "Targa|*.tga";
 			dialog.FileName = "T_Atlas_" + AtlasCore.Suffix(atMaps[0]) + ext;
 			string first = atEntries.SelectMany(e => e.Files.Values).FirstOrDefault();
@@ -643,6 +647,12 @@ public partial class MainForm
 				baseName = baseName.Substring(0, baseName.Length - suffix.Length);
 				break;
 			}
+		}
+		List<string> targets = atMaps.Select(m => Path.Combine(dir, baseName + "_" + AtlasCore.Suffix(m) + ext)).ToList();
+		targets.Add(Path.Combine(dir, baseName + "_layout.json"));
+		if (!ConfirmReplace(targets))
+		{
+			return;
 		}
 		bool sixteen = png && atBitToggle.SelectedIndex == 1;
 		int atlas = AtlasSize;
@@ -689,6 +699,7 @@ public partial class MainForm
 				File.WriteAllText(Path.Combine(dir, baseName + "_layout.json"), AtlasCore.LayoutJson(snapshot, baseName, atlas, atlas, padding, maps, ext));
 			});
 			Notifier.Success("Exported " + maps.Count + " atlas map(s) and " + baseName + "_layout.json to " + dir);
+			OpenOutputFolder(targets[0]);
 		}
 		catch (Exception ex)
 		{

@@ -12,13 +12,14 @@ This guide walks through every tab. Each section is short: load something, chang
 - [Renamer: batch-rename texture files](#renamer)
 - [Batch: process a whole folder](#batch)
 - [Injector: send a material to Maya or Blender](#injector)
+- [Settings: themes and defaults](#settings)
 - [Tips and shortcuts](#tips-and-shortcuts)
 
 ---
 
 ## The basics
 
-Tabs run across the top. The sun/moon switch on the right changes between dark and light themes.
+Tabs run across the top. The gear on the right opens [Settings](#settings), where you pick the theme and set your defaults; click it again (or any tab) to go back.
 
 Every preview works the same way:
 
@@ -328,7 +329,7 @@ Collect a material's textures and send them to Maya or Blender as a ready-made m
 
 **In Maya (2023 or newer):**
 
-1. Copy [`Injector.py`](../Injector.py) into your Maya scripts folder, for example `Documents\maya\scripts`.
+1. Copy [`Injector.py`](../Injector.py) into your Maya scripts folder, for example `Documents\maya\scripts`, or press **Install Injector.py for Maya** in **Settings > Injector**.
 2. In the Script Editor (Python tab), run:
 
    ```python
@@ -340,11 +341,54 @@ This creates the shader, its shading group and the file nodes, with color spaces
 
 **In Blender (2.83 to 4.x):**
 
-1. Go to **Edit > Preferences > Add-ons > Install...**, pick [`Injector_Blender.py`](../Injector_Blender.py) and enable **GL Map Packer Injector**.
+1. Go to **Edit > Preferences > Add-ons > Install...**, pick [`Injector_Blender.py`](../Injector_Blender.py) (also available from **Settings > Injector > Save Blender add-on…**) and enable **GL Map Packer Injector**.
 2. Select the objects to receive the material.
 3. In the 3D Viewport, open the sidebar (**N**), go to the **GL Injector** tab and press **Import preset**. You can also search for **Import GL Map Packer preset** with **F3**.
 
 This builds a Principled BSDF material with an Image Texture node per map: Albedo in sRGB, the other maps as Non-Color, the normal map through a Normal Map node, Opacity on Alpha (with hashed blending) and Emission on the emission color. When an AO map is set, it is multiplied into Base Color (untick **Multiply AO into Base Color** to leave it out). Leave the path field empty to read the `%TEMP%` preset, or pick a preset file. If no Blender preset exists, the add-on reads the Maya one. Importing again rebuilds the same material instead of making a copy.
+
+---
+
+## Settings
+
+Click the **gear** at the top right. Pick a section on the left; every change applies at once and is saved to `%APPDATA%\GLMapPacker\settings.json`.
+
+![Settings: Appearance](images/settings.png)
+
+**Appearance**
+
+- **Theme:** **Light**, **Dark** or **Follow Windows** (switches with the Windows app mode). Click a theme card to use it: **Original Light**, **Paper** (warm, terracotta accent) or **Mint** (cool, teal accent) for light; **Original Dark**, **Midnight** (navy, violet accent) or **Graphite** (neutral grey, amber accent) for dark. With Follow Windows, your chosen light and dark themes are used in turn.
+- **Interface size:** Auto follows the Windows display scale, or pick 100% to 200%. Press **Restart now** to apply it.
+- **Reduce motion:** turns off the sliding tab pill, the toast animation and the animated warning stripes in the Validator.
+
+![The Paper theme](images/settings-paper.png)
+
+**Textures**
+
+- **Normal map convention:** OpenGL (Y+) or DirectX (Y−), the starting choice in Convert and in new Batch steps.
+- **Default output format** and **PNG bit depth:** used by Pack, Utility and Atlas. Convert and Atlas then follow the bit depth of the file you load.
+- **Convert output resolution:** source size, or 512 to 4096 px.
+
+**Naming**
+
+![Settings: Naming](images/settings-naming.png)
+
+- **Texture prefix** and **Material prefix** (`T_` and `M_`): removed from file names to find the material name; the material prefix starts Injector material names.
+- **Map suffixes:** one comma-separated list per map type. Batch, Atlas, Convert and the Injector use them to recognize maps, so if your studio names albedo maps `_Col` or `_A`, add it once here. The first suffix in each list names new files (for example the Batch **Pack channels** output `_ORM`). **Reset suffixes** restores the defaults.
+
+**Files**
+
+- **Sources folder name:** where Batch moves processed sources when set to **Move** (`RAW` by default).
+- **Delete sources:** to the Recycle Bin, or permanently.
+- **Ask before replacing existing files**, **Open the output folder after saving**, and **Remember the Batch folder and stack between sessions**.
+
+**Injector**
+
+- **Default software:** Maya or Blender, for the Injector tab.
+- **Bridge folder:** where presets are written; empty uses `%TEMP%`. The importers read `%TEMP%` unless you give them the preset path.
+- **Install Injector.py for Maya** copies the script into `Documents\maya\scripts`. **Save Blender add-on…** saves `Injector_Blender.py`, ready for **Install...** in Blender.
+
+**About** shows the version, opens this tutorial or the settings folder, and has **Reset all settings**.
 
 ---
 

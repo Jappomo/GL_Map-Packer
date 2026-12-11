@@ -129,6 +129,11 @@ internal sealed class Tween
 		{
 			return;
 		}
+		if (Settings.ReduceMotion)
+		{
+			Snap(target);
+			return;
+		}
 		from = Value;
 		to = target;
 		clock.Restart();

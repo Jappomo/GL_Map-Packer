@@ -4,6 +4,8 @@ namespace GLMapPacker;
 
 public sealed class Palette
 {
+	public string Name;
+
 	public Color AppBackground;
 
 	public Color Surface;

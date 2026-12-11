@@ -42,8 +42,21 @@ public class TabStrip : Control, IThemeable
 		{
 			if (value != selected)
 			{
+				// -1 shows no selected tab (the settings page is open); coming back, the pill appears in place.
+				bool fromNone = selected < 0;
 				selected = value;
-				slide.To(value);
+				if (value < 0)
+				{
+					Invalidate();
+				}
+				else if (fromNone)
+				{
+					slide.Snap(value);
+				}
+				else
+				{
+					slide.To(value);
+				}
 				if (this.SelectedIndexChanged != null)
 				{
 					this.SelectedIndexChanged(this, EventArgs.Empty);
@@ -162,12 +175,15 @@ public class TabStrip : Control, IThemeable
 			graphics.FillEllipse(dot, cx - d / 2f, cy - off - d / 2f, d, d);
 			graphics.FillEllipse(dot, cx - d / 2f, cy + off - d / 2f, d, d);
 		}
-		GfxUtil.FillRounded(graphics, PillRect(slide.Value), radius - Inset, current.Accent);
+		if (selected >= 0)
+		{
+			GfxUtil.FillRounded(graphics, PillRect(slide.Value), radius - Inset, current.Accent);
+		}
 		Font font = Ui.Strong;
 		for (int i = 0; i < tabs.Length; i++)
 		{
 			// Text turns white as the sliding pill passes underneath it.
-			float under = Math.Max(0f, 1f - Math.Abs(slide.Value - i));
+			float under = selected < 0 ? 0f : Math.Max(0f, 1f - Math.Abs(slide.Value - i));
 			Color color = Theme.Mix(i == hoverIndex ? current.Text : current.TextMuted, current.AccentText, under);
 			TextRenderer.DrawText(graphics, tabs[i], font, PillRect(i), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 		}

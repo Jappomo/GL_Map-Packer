@@ -9,6 +9,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
+using AppSettings = GLMapPacker.Settings;
+using MapKind = GLMapPacker.Settings.MapKind;
+
 namespace GLMapPacker;
 
 // Batch processing: a stack of operations run over every image in a folder.
@@ -215,11 +218,11 @@ public static class BatchCore
 	// Packs matching greyscale maps (T_Rock_AO, T_Rock_Roughness, T_Rock_Metallic) into one texture (T_Rock_ORM).
 	public sealed class PackOp : Op
 	{
-		public string SuffixR = "_AO";
+		public string SuffixR = AppSettings.Primary(MapKind.AO);
 
-		public string SuffixG = "_Roughness";
+		public string SuffixG = AppSettings.Primary(MapKind.Roughness);
 
-		public string SuffixB = "_Metallic";
+		public string SuffixB = AppSettings.Primary(MapKind.Metallic);
 
 		public string SuffixA = "";
 
@@ -239,7 +242,7 @@ public static class BatchCore
 
 		public Fill MissingA = Fill.White;
 
-		public string OutputSuffix = "_ORM";
+		public string OutputSuffix = AppSettings.Primary(MapKind.ORM);
 
 		public override string Kind => "Pack";
 
@@ -404,13 +407,13 @@ public static class BatchCore
 	// Splits matching textures (T_Rock_ORM) into greyscale maps (T_Rock_AO, T_Rock_Roughness, T_Rock_Metallic).
 	public sealed class UnpackOp : Op
 	{
-		public string Filter = "_ORM";
+		public string Filter = AppSettings.SuffixText(MapKind.ORM);
 
-		public string OutputR = "_AO";
+		public string OutputR = AppSettings.Primary(MapKind.AO);
 
-		public string OutputG = "_Roughness";
+		public string OutputG = AppSettings.Primary(MapKind.Roughness);
 
-		public string OutputB = "_Metallic";
+		public string OutputB = AppSettings.Primary(MapKind.Metallic);
 
 		public string OutputA = "";
 
@@ -498,7 +501,7 @@ public static class BatchCore
 	{
 		public PixelAction Action;
 
-		public string Filter = "_N, _Normal";
+		public string Filter = AppSettings.SuffixText(MapKind.Normal);
 
 		public override string Kind => "Pixel";
 
@@ -636,12 +639,12 @@ public static class BatchCore
 	{
 		public ConvertCore.Mode Mode;
 
-		public string Filter = "_N, _Normal";
+		public string Filter = AppSettings.SuffixText(MapKind.Normal);
 
-		public string OutputSuffix = "_Height";
+		public string OutputSuffix = AppSettings.Primary(MapKind.Height);
 
 		// Normal map convention: input for Normal -> Height, output for Height -> Normal.
-		public bool DirectX;
+		public bool DirectX = AppSettings.DirectX;
 
 		public float HeightIntensity = 1f;
 
@@ -682,12 +685,12 @@ public static class BatchCore
 		public void SetDefaultsFor(ConvertCore.Mode mode)
 		{
 			Mode = mode;
-			Filter = mode == ConvertCore.Mode.NormalToHeight ? "_N, _Normal" : "_H, _Height";
+			Filter = mode == ConvertCore.Mode.NormalToHeight ? AppSettings.SuffixText(MapKind.Normal) : AppSettings.SuffixText(MapKind.Height);
 			OutputSuffix = mode switch
 			{
-				ConvertCore.Mode.HeightToNormal => "_Normal",
-				ConvertCore.Mode.HeightToAO => "_AO",
-				_ => "_Height",
+				ConvertCore.Mode.HeightToNormal => AppSettings.Primary(MapKind.Normal),
+				ConvertCore.Mode.HeightToAO => AppSettings.Primary(MapKind.AO),
+				_ => AppSettings.Primary(MapKind.Height),
 			};
 		}
 
@@ -746,9 +749,9 @@ public static class BatchCore
 	// The Validator's Auto-correct on each albedo (+ ORM) set.
 	public sealed class PbrFixOp : Op
 	{
-		public string AlbedoSuffix = "_BaseColor, _Albedo, _Diffuse, _A, _D";
+		public string AlbedoSuffix = AppSettings.SuffixText(MapKind.Albedo);
 
-		public string OrmSuffix = "_ORM";
+		public string OrmSuffix = AppSettings.SuffixText(MapKind.ORM);
 
 		public bool Metal60;
 
@@ -1030,7 +1033,8 @@ public static class BatchCore
 		public SourceAction Sources;
 	}
 
-	public const string RawFolder = "RAW";
+	// Name of the folder sources move into (Settings > Files, "RAW" by default).
+	public static string RawFolder => AppSettings.SafeRawFolder;
 
 	// Image files in the folder; the RAW and output subfolders are skipped so a second run doesn't pick them up.
 	public static List<string> Scan(string folder, bool recurse, Export ex)
@@ -1256,6 +1260,9 @@ public static class BatchCore
 
 		public bool Cancelled;
 
+		// The first file written, for "open the output folder".
+		public string FirstOutput;
+
 		public List<string> Errors = new List<string>();
 	}
 
@@ -1371,7 +1378,14 @@ public static class BatchCore
 					}
 					else
 					{
-						RecycleFile(s);
+						if (AppSettings.DeletePermanently)
+						{
+							File.Delete(s);
+						}
+						else
+						{
+							RecycleFile(s);
+						}
 						result.Deleted++;
 					}
 				}
@@ -1391,6 +1405,7 @@ public static class BatchCore
 				}
 				File.Move(w.Value, w.Key.Target);
 				result.Written++;
+				result.FirstOutput ??= w.Key.Target;
 			}
 			catch (Exception e)
 			{

@@ -245,7 +245,7 @@ public partial class MainForm
 		pvRoughMin = PbrSlider("Min", 0.0, 0.5, 0.05, 2, "");
 		pvRoughMax = PbrSlider("Max", 0.5, 1.0, 1.0, 2, "");
 		pvShowWarnings = PbrCheck("Show warnings", true);
-		pvAnimate = PbrCheck("Animated warning stripes", true);
+		pvAnimate = PbrCheck("Animated warning stripes", !Settings.ReduceMotion);
 		pvChecksPanel = PbrPanel(pvCheckAlbedo, pvAlbedoMin, pvAlbedoMax, pvCheckMetal, pvMetalThreshold, pvCheckRough, pvRoughMin, pvRoughMax, pvShowWarnings, pvAnimate);
 		pvFixDarks = PbrSlider("Fix too-dark albedo", 0.0, 100.0, 0.0, 0, "%");
 		pvFixBrights = PbrSlider("Fix too-bright albedo", 0.0, 100.0, 0.0, 0, "%");
@@ -878,6 +878,10 @@ public partial class MainForm
 			}
 			folder = dialog.SelectedPath;
 		}
+		if (!ConfirmReplace(slots.Select(sl => Path.Combine(folder, Path.GetFileNameWithoutExtension(pvPaths[sl]) + "_fixed.png"))))
+		{
+			return;
+		}
 		bool sixteen = pvBitToggle.SelectedIndex == 1;
 		Dictionary<PbrCore.Slot, FloatImage> maps = new Dictionary<PbrCore.Slot, FloatImage>(pvMaps);
 		Dictionary<PbrCore.Slot, string> paths = new Dictionary<PbrCore.Slot, string>(pvPaths);
@@ -909,6 +913,7 @@ public partial class MainForm
 			});
 			string verdict = check.Any ? " Still failing at full resolution: " + IssueLegend.Summary(check) + "." : " All enabled checks pass at full resolution.";
 			Notifier.Success("Saved " + slots.Count + " fixed map(s) to " + folder + "." + verdict);
+			OpenOutputFolder(Path.Combine(folder, Path.GetFileNameWithoutExtension(paths[slots[0]]) + "_fixed.png"));
 		}
 		catch (Exception ex)
 		{
