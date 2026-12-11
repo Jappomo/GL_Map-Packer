@@ -8,6 +8,7 @@ This guide walks through every tab. Each section is short: load something, chang
 - [Convert: normal, height and AO maps](#convert)
 - [Atlas: pack materials into one texture atlas](#atlas)
 - [Validator: check and fix PBR maps](#validator)
+- [Batch: process a whole folder](#batch)
 - [Utility: flip and invert](#utility)
 - [Renamer: batch-rename texture files](#renamer)
 - [Injector: send a material to Maya](#injector)
@@ -229,6 +230,46 @@ Check a PBR texture set (metal/roughness) against physically based ranges, see e
 > **Notes**
 > - Brightness is the colour's luminance (computed in linear light) expressed in sRGB 0 to 255, as most PBR guides quote it.
 > - Auto-correct makes the smallest change for each problem: it only turns on the albedo fixes that are needed, and remaps roughness only on the side that is out of range.
+
+---
+
+## Batch
+
+Run the tools over a whole folder at once: pack, unpack, flip, resize, convert, auto-correct and rename, chained in a stack. Nothing changes on disk until you press **Run batch**, and the **Preview** shows exactly what will be written.
+
+![Batch tab](images/batch.png)
+
+1. **Source folder:** press **Browse**, or drop the folder (or any file in it) on the card. Tick **Include subfolders** to go deeper; `RAW` folders and the output subfolder are skipped.
+2. **Operation stack:** pick a step from **+ Add operation…**. Steps run top to bottom, each on the result of the steps above it, so they chain: pack the maps, then rename the packed file. Drag a row to reorder it, use its switch to turn it off without deleting it, and **×** to remove it. Click a step to edit it under **Step settings**.
+3. **Preview** lists every file the batch will write, what it is made from and the steps that make it. Notes in yellow flag things like a pack set with a missing map; a result in red replaces a file that already exists.
+4. **Export:** choose the **Format** (*Same as source* keeps each file's format), the **Bit depth**, where to **Save to** (the same folder, a subfolder, or another folder) and what happens to the **Source files after processing**:
+   - **Keep**: they stay where they are.
+   - **Move to RAW**: they move into a `RAW` folder next to them.
+   - **Delete**: they go to the Recycle Bin.
+
+   Only files that were replaced (packed, flipped, renamed…) are moved or deleted. A file a step only reads, such as the input of a conversion, stays where it is.
+5. Press **Run batch**. While it runs, the button turns into **Cancel**.
+
+**Steps:**
+
+| Step | What it does | Settings |
+|---|---|---|
+| **Pack channels** | Groups files by the name before the suffix and packs each group into one texture: `T_Rock_AO` + `T_Rock_Roughness` + `T_Rock_Metallic` → `T_Rock_ORM`. | A suffix per channel (several separated by commas, such as `_AO, _Occlusion`), which channel of that file to **Read**, what to do **If missing** (fill black, fill white or skip the set), and the **Output suffix**. Leave A empty for an RGB texture. |
+| **Unpack channels** | Splits matching files into greyscale maps: `T_Rock_ORM` → `T_Rock_AO`, `T_Rock_Roughness`, `T_Rock_Metallic`. | The suffix to unpack and an output suffix per channel (empty skips that channel). |
+| **Flip green**, **Flip vertical**, **Flip horizontal**, **Invert RGB** | The Utility tab's operations, in place. | Which files, by suffix (empty means every file). |
+| **Resize** | Scales matching files. | Longest side (with *Only shrink*) or a percentage. |
+| **Normal → Height**, **Height → Normal**, **Height → AO** | The Convert tab's conversions. Each result is a new file next to its input. | Input and output suffix, and the conversion's main sliders. |
+| **PBR auto-correct** | The Validator's Auto-correct on each albedo + ORM set. The fixed maps keep their names. | Albedo and ORM suffixes, metal reflectance 60 or 70%. |
+| **Rename** | Search and replace, then prefix, then suffix, on every file name (or only on files changed above). | Leave *Prefix to replace* empty to add the new prefix to every name; the same for suffixes. |
+
+![Rename step](images/batch-rename.png)
+
+> **Notes**
+> - Suffixes match the end of the file name, in any case. A `_` or `-` in front of them is ignored when grouping, and an output suffix without one gets an underscore.
+> - Results are written to temporary files first. Sources are moved or deleted only after the results are saved, and the sources of a result that failed are left alone.
+> - **Save stack…** and **Load stack…** keep a stack (with its export settings) as a `.glbatch` file. The current stack and folder are also remembered between sessions.
+> - A renamed file that keeps its format is copied byte for byte, not re-encoded. With bit depth **Source**, Height and AO results are saved as 16-bit PNG.
+> - Normal → Height in a batch uses the *Tileable* integration; for UV islands or a mesh, use the Convert tab.
 
 ---
 

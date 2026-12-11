@@ -210,6 +210,7 @@ public partial class MainForm : Form
 	protected override void OnFormClosed(FormClosedEventArgs e)
 	{
 		Notifier.Posted -= OnNotice;
+		SaveBatchSession();
 		base.OnFormClosed(e);
 	}
 
@@ -236,7 +237,7 @@ public partial class MainForm : Form
 		};
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
-		tabs.Tabs = new string[8] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Injector" };
+		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Batch", "Utility", "Renamer", "Injector" };
 		tabs.SelectedIndexChanged += delegate
 		{
 			ShowPage(tabs.SelectedIndex);
@@ -278,6 +279,7 @@ public partial class MainForm : Form
 		BuildConvertPage();
 		BuildAtlasPage();
 		BuildValidatorPage();
+		BuildBatchPage();
 		BuildUtilityPage();
 		BuildRenamerPage();
 		BuildInjectorPage();
@@ -286,6 +288,7 @@ public partial class MainForm : Form
 		pageHost.Controls.Add(pageConvert);
 		pageHost.Controls.Add(pageAtlas);
 		pageHost.Controls.Add(pageValidator);
+		pageHost.Controls.Add(pageBatch);
 		pageHost.Controls.Add(pageUtility);
 		pageHost.Controls.Add(pageRenamer);
 		pageHost.Controls.Add(pageInjector);
@@ -298,9 +301,10 @@ public partial class MainForm : Form
 		pageConvert.Visible = index == 2;
 		pageAtlas.Visible = index == 3;
 		pageValidator.Visible = index == 4;
-		pageUtility.Visible = index == 5;
-		pageRenamer.Visible = index == 6;
-		pageInjector.Visible = index == 7;
+		pageBatch.Visible = index == 5;
+		pageUtility.Visible = index == 6;
+		pageRenamer.Visible = index == 7;
+		pageInjector.Visible = index == 8;
 		if (tabs.SelectedIndex != index)
 		{
 			tabs.SelectedIndex = index;
@@ -1307,7 +1311,7 @@ public partial class MainForm : Form
 		BackColor = current.AppBackground;
 		header.BackColor = current.Surface;
 		pageHost.BackColor = current.AppBackground;
-		Panel[] array = new Panel[8] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageUtility, pageRenamer, pageInjector };
+		Panel[] array = new Panel[9] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector };
 		foreach (Panel panel in array)
 		{
 			panel.BackColor = current.AppBackground;
@@ -1321,6 +1325,7 @@ public partial class MainForm : Form
 		LayoutConvertPage();
 		LayoutAtlasPage();
 		LayoutValidatorPage();
+		LayoutBatchPage();
 		LayoutUtilityPage();
 		LayoutRenamerPage();
 		LayoutInjectorPage();
@@ -1335,7 +1340,8 @@ public partial class MainForm : Form
 		}
 		foreach (Control control in c.Controls)
 		{
-			if (control is Label label && !(control is LinkLabel))
+			// Batch channel letters keep their channel colour.
+			if (control is Label label && !(control is LinkLabel) && label.Name != "bpChannel")
 			{
 				bool muted = label.Name.StartsWith("cap") || label == injectorStatus || label == renameStatus || label == cvStatus;
 				label.ForeColor = muted ? p.TextMuted : p.Text;

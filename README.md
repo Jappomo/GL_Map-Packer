@@ -22,6 +22,7 @@
 | **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel) and Height → Ambient Occlusion (HBAO), with a live preview and 16-bit PNG output. |
 | **Atlas** | Drop texture sets (Albedo, Normal, ORM or separate R/AO/M, Emissive…) into a layer stack, give each a size and drag to order them; they pack from the top-left corner into one atlas per map type, with a UV layout file. |
 | **Validator** | Check a PBR set: albedo brightness, metal reflectance (60/70%) and roughness ranges, shown as (animated) warnings on the textures with an original/validated split. Fix by hand (albedo fixes, per-channel ORM remap, normal intensity) or with **Auto-correct**, then save the fixed maps. |
+| **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
 | **Utility** | Flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
 | **Injector** | Pick a material's texture maps and export a preset that `Injector.py` builds into a shading network in Maya. |
@@ -78,6 +79,8 @@ Source/
   GLMapPacker/
     MainForm.cs          window, header and the Pack/Unpack/Utility/Renamer/Injector tabs
     MainForm.Convert.cs  the Convert tab
+    MainForm.Batch.cs    the Batch tab
+    BatchCore.cs         batch steps, planning by file name, and the safe run (temp files, RAW, Recycle Bin)
     ConvertCore.cs       Normal→Height (FFT / island / mesh), Height→Normal (Sobel), Height→AO (HBAO)
     HeightSolver.cs      coarse-to-fine least-squares height solve for islands and UV seams
     UvMesh.cs            OBJ reader, UV islands, seams and texel rasterising
