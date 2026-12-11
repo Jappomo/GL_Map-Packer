@@ -6,7 +6,7 @@
 
 <p align="center">
   A small Windows toolkit for game texture work: pack and unpack channels, convert normal, height and AO maps,
-  flip normals, batch-rename files and send materials to Maya.
+  flip normals, batch-rename files and send materials to Maya or Blender.
 </p>
 
 <p align="center">
@@ -22,10 +22,10 @@
 | **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel) and Height → Ambient Occlusion (HBAO), with a live preview and 16-bit PNG output. |
 | **Atlas** | Drop texture sets (Albedo, Normal, ORM or separate R/AO/M, Emissive…) into a layer stack, give each a size and drag to order them; they pack from the top-left corner into one atlas per map type, with a UV layout file. |
 | **Validator** | Check a PBR set: albedo brightness, metal reflectance (60/70%) and roughness ranges, shown as (animated) warnings on the textures with an original/validated split. Fix by hand (albedo fixes, per-channel ORM remap, normal intensity) or with **Auto-correct**, then save the fixed maps. |
-| **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
 | **Utility** | Flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
-| **Injector** | Pick a material's texture maps and export a preset that `Injector.py` builds into a shading network in Maya. |
+| **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
+| **Injector** | Pick a material's texture maps, choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender. |
 
 Also:
 
@@ -49,6 +49,7 @@ Also:
 
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab
+- `Injector_Blender.py`: the Blender add-on for the Injector tab
 - `README.txt`: quick start
 
 Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
@@ -74,6 +75,7 @@ The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET
 ```
 GLMapPacker.exe          ready-to-run build
 Injector.py              Maya importer for presets from the Injector tab
+Injector_Blender.py      Blender add-on for presets from the Injector tab
 Source/
   GLMapPacker.csproj     project (net48), app.manifest, app.ico, build.bat
   GLMapPacker/
@@ -88,7 +90,7 @@ Source/
     PngIO.cs             8/16-bit PNG reader and writer
     ImageCore.cs         8-bit pack/split/flip and TGA/TIFF/BMP/JPEG saving
     RenameEngine.cs      rename planning and safe two-step renaming
-    MaterialPreset.cs    preset JSON for the Maya bridge
+    MaterialPreset.cs    preset JSON for the Maya and Blender bridges
     Ui.cs, Theme.cs      DPI scaling, fonts, palette, title bar, notifications
     *.cs                 themed controls (buttons, sliders, previews, toasts...)
 docs/

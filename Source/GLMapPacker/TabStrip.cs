@@ -54,7 +54,14 @@ public class TabStrip : Control, IThemeable
 
 	public int PillWidth { get; set; }
 
-	public int PreferredWidth => tabs.Length * PillWidth + Inset * 2;
+	// Index of the tab that sits after a small dotted separator (-1 for none).
+	public int SeparatorBefore { get; set; } = -1;
+
+	private bool HasSeparator => SeparatorBefore > 0 && SeparatorBefore < tabs.Length;
+
+	private int SeparatorGap => HasSeparator ? Ui.S(16) : 0;
+
+	public int PreferredWidth => tabs.Length * PillWidth + SeparatorGap + Inset * 2;
 
 	public event EventHandler SelectedIndexChanged;
 
@@ -75,8 +82,26 @@ public class TabStrip : Control, IThemeable
 
 	private int IndexAt(int x)
 	{
-		int num = (x - Inset) / PillWidth;
-		return (x < Inset || num >= tabs.Length) ? (-1) : num;
+		for (int i = 0; i < tabs.Length; i++)
+		{
+			Rectangle r = PillRect(i);
+			if (x >= r.Left && x < r.Right)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	// X of a (possibly fractional, while sliding) tab position; the pill glides across the gap.
+	private float PillX(float index)
+	{
+		float x = Inset + index * PillWidth;
+		if (HasSeparator)
+		{
+			x += SeparatorGap * Math.Max(0f, Math.Min(1f, index - (SeparatorBefore - 1)));
+		}
+		return x;
 	}
 
 	protected override void OnMouseMove(MouseEventArgs e)
@@ -109,7 +134,7 @@ public class TabStrip : Control, IThemeable
 
 	private Rectangle PillRect(float index)
 	{
-		return new Rectangle(Inset + (int)Math.Round(index * PillWidth), Inset, PillWidth, base.Height - Inset * 2 - 1);
+		return new Rectangle((int)Math.Round(PillX(index)), Inset, PillWidth, base.Height - Inset * 2 - 1);
 	}
 
 	protected override void OnPaint(PaintEventArgs e)
@@ -125,6 +150,17 @@ public class TabStrip : Control, IThemeable
 		if (hoverIndex >= 0 && hoverIndex != selected)
 		{
 			GfxUtil.FillRounded(graphics, PillRect(hoverIndex), radius - Inset, Theme.Mix(current.SurfaceAlt, current.Text, 0.06));
+		}
+		if (HasSeparator)
+		{
+			// Two small dots centred in the gap before the separated tab.
+			float cx = Inset + SeparatorBefore * PillWidth + SeparatorGap / 2f;
+			float cy = base.Height / 2f;
+			float d = Ui.S(4);
+			float off = Ui.S(4);
+			using SolidBrush dot = new SolidBrush(Theme.Mix(current.SurfaceAlt, current.TextMuted, 0.7));
+			graphics.FillEllipse(dot, cx - d / 2f, cy - off - d / 2f, d, d);
+			graphics.FillEllipse(dot, cx - d / 2f, cy + off - d / 2f, d, d);
 		}
 		GfxUtil.FillRounded(graphics, PillRect(slide.Value), radius - Inset, current.Accent);
 		Font font = Ui.Strong;

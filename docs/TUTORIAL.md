@@ -8,10 +8,10 @@ This guide walks through every tab. Each section is short: load something, chang
 - [Convert: normal, height and AO maps](#convert)
 - [Atlas: pack materials into one texture atlas](#atlas)
 - [Validator: check and fix PBR maps](#validator)
-- [Batch: process a whole folder](#batch)
 - [Utility: flip and invert](#utility)
 - [Renamer: batch-rename texture files](#renamer)
-- [Injector: send a material to Maya](#injector)
+- [Batch: process a whole folder](#batch)
+- [Injector: send a material to Maya or Blender](#injector)
 - [Tips and shortcuts](#tips-and-shortcuts)
 
 ---
@@ -233,6 +233,45 @@ Check a PBR texture set (metal/roughness) against physically based ranges, see e
 
 ---
 
+## Utility
+
+Quick fixes for a single texture. Operations stack: each **Apply** runs on the current result.
+
+![Utility tab](images/utility.png)
+
+1. Drop a texture onto the preview, or press **Load texture**.
+2. Pick an **Operation**:
+   - **Flip Y**: converts a normal map between OpenGL and DirectX.
+   - **Flip vertical** or **Flip horizontal**: mirrors the whole image.
+   - **Invert RGB**: makes a negative, for example roughness ↔ smoothness.
+3. Press **Apply**. Drag the divider to compare **Original** and **Result**.
+4. Choose a **Format** and press **Save result**. It's saved as `<name>_util.<ext>`.
+
+To start over, load the file again.
+
+---
+
+## Renamer
+
+Rename a whole folder of textures safely. Nothing is renamed until you confirm.
+
+![Renamer tab](images/renamer.png)
+
+1. Press **Browse** and choose a folder.
+2. Fill in any of the rules. They apply in this order:
+   1. **Search / Replace with:** replaces text in the name. It's case-sensitive, and the extension is never touched.
+   2. **Prefix / Suffix:** added to the front or end of the name.
+   3. **Increment index:** appends a number, for example `_01`. The value is how many digits to use, and 0 turns numbering off.
+3. Options:
+   - **Include subfolders** renames inside subfolders too.
+   - **Keep file extension**, when unticked, lets the rules affect the extension as well.
+4. Check the **Preview**: the current name is on the left and the new name on the right. A new name in red marks a problem, such as two files ending up with the same name. Those files are skipped.
+5. Press **Rename files** and confirm.
+
+The example above turns `T_rock_*.png` into `Cliff_*_01.png`, `Cliff_*_02.png` and so on.
+
+---
+
 ## Batch
 
 Run the tools over a whole folder at once: pack, unpack, flip, resize, convert, auto-correct and rename, chained in a stack. Nothing changes on disk until you press **Run batch**, and the **Preview** shows exactly what will be written.
@@ -273,57 +312,19 @@ Run the tools over a whole folder at once: pack, unpack, flip, resize, convert, 
 
 ---
 
-## Utility
-
-Quick fixes for a single texture. Operations stack: each **Apply** runs on the current result.
-
-![Utility tab](images/utility.png)
-
-1. Drop a texture onto the preview, or press **Load texture**.
-2. Pick an **Operation**:
-   - **Flip Y**: converts a normal map between OpenGL and DirectX.
-   - **Flip vertical** or **Flip horizontal**: mirrors the whole image.
-   - **Invert RGB**: makes a negative, for example roughness ↔ smoothness.
-3. Press **Apply**. Drag the divider to compare **Original** and **Result**.
-4. Choose a **Format** and press **Save result**. It's saved as `<name>_util.<ext>`.
-
-To start over, load the file again.
-
----
-
-## Renamer
-
-Rename a whole folder of textures safely. Nothing is renamed until you confirm.
-
-![Renamer tab](images/renamer.png)
-
-1. Press **Browse** and choose a folder.
-2. Fill in any of the rules. They apply in this order:
-   1. **Search / Replace with:** replaces text in the name. It's case-sensitive, and the extension is never touched.
-   2. **Prefix / Suffix:** added to the front or end of the name.
-   3. **Increment index:** appends a number, for example `_01`. The value is how many digits to use, and 0 turns numbering off.
-3. Options:
-   - **Include subfolders** renames inside subfolders too.
-   - **Keep file extension**, when unticked, lets the rules affect the extension as well.
-4. Check the **Preview**: the current name is on the left and the new name on the right. A new name in red marks a problem, such as two files ending up with the same name. Those files are skipped.
-5. Press **Rename files** and confirm.
-
-The example above turns `T_rock_*.png` into `Cliff_*_01.png`, `Cliff_*_02.png` and so on.
-
----
-
 ## Injector
 
-Collect a material's textures and send them to Maya as a ready-made shading network.
+Collect a material's textures and send them to Maya or Blender as a ready-made material.
 
 ![Injector tab](images/injector.png)
 
 **In GL Map Packer:**
 
 1. Drop textures onto the rows: **Albedo**, **Roughness**, **Metallic** and **Normal**. Tick **Show optional maps** for **AO**, **Opacity** and **Emission**. The **×** clears a row.
-2. Pick a **Shader type**: **OpenPBR** (`openPBRSurface`) or **USD** (`usdPreviewSurface`).
-3. The **Material name** is worked out from the file names. For example, `T_rock_albedo.png` gives `M_rock`.
-4. Press **Export preset**. This writes `%TEMP%\maya_bridge\material_preset.json`.
+2. Pick the **Software**: **Maya** or **Blender**.
+3. Pick a **Shader type**. For Maya: **OpenPBR** (`openPBRSurface`) or **USD** (`usdPreviewSurface`). For Blender it is always **Principled BSDF**.
+4. The **Material name** is worked out from the file names. For example, `T_rock_albedo.png` gives `M_rock`.
+5. Press **Export preset**. For Maya this writes `%TEMP%\maya_bridge\material_preset.json`; for Blender, `%TEMP%\blender_bridge\material_preset.json`.
 
 **In Maya (2023 or newer):**
 
@@ -336,6 +337,14 @@ Collect a material's textures and send them to Maya as a ready-made shading netw
    ```
 
 This creates the shader, its shading group and the file nodes, with color spaces set per map and the normal map wired through a tangent-space bump node. With `assign_to_selection=True`, the material is also assigned to the selected objects. If your Maya doesn't have the requested shader, the script falls back to `aiStandardSurface`, then `standardSurface`, then `lambert`.
+
+**In Blender (2.83 to 4.x):**
+
+1. Go to **Edit > Preferences > Add-ons > Install...**, pick [`Injector_Blender.py`](../Injector_Blender.py) and enable **GL Map Packer Injector**.
+2. Select the objects to receive the material.
+3. In the 3D Viewport, open the sidebar (**N**), go to the **GL Injector** tab and press **Import preset**. You can also search for **Import GL Map Packer preset** with **F3**.
+
+This builds a Principled BSDF material with an Image Texture node per map: Albedo in sRGB, the other maps as Non-Color, the normal map through a Normal Map node, Opacity on Alpha (with hashed blending) and Emission on the emission color. When an AO map is set, it is multiplied into Base Color (untick **Multiply AO into Base Color** to leave it out). Leave the path field empty to read the `%TEMP%` preset, or pick a preset file. If no Blender preset exists, the add-on reads the Maya one. Importing again rebuilds the same material instead of making a copy.
 
 ---
 

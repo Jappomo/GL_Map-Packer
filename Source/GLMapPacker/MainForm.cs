@@ -237,7 +237,10 @@ public partial class MainForm : Form
 		};
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
-		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Batch", "Utility", "Renamer", "Injector" };
+		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Batch", "Injector" };
+		// Injector always stays last, set apart by a small dotted separator.
+		tabs.SeparatorBefore = tabs.Tabs.Length - 1;
+		tabs.Width = tabs.PreferredWidth;
 		tabs.SelectedIndexChanged += delegate
 		{
 			ShowPage(tabs.SelectedIndex);
@@ -301,9 +304,9 @@ public partial class MainForm : Form
 		pageConvert.Visible = index == 2;
 		pageAtlas.Visible = index == 3;
 		pageValidator.Visible = index == 4;
-		pageBatch.Visible = index == 5;
-		pageUtility.Visible = index == 6;
-		pageRenamer.Visible = index == 7;
+		pageUtility.Visible = index == 5;
+		pageRenamer.Visible = index == 6;
+		pageBatch.Visible = index == 7;
 		pageInjector.Visible = index == 8;
 		if (tabs.SelectedIndex != index)
 		{
@@ -1105,6 +1108,12 @@ public partial class MainForm : Form
 
 	private Label capShader;
 
+	private Label capSoftware;
+
+	private ThemedComboBox softwareCombo;
+
+	private bool IsBlender => softwareCombo != null && softwareCombo.SelectedIndex == 1;
+
 	private void BuildInjectorPage()
 	{
 		pageInjector = new Panel
@@ -1135,6 +1144,14 @@ public partial class MainForm : Form
 			LayoutInjectorPage();
 		};
 		injectorMapsCard.Controls.Add(showOptionalChk);
+		capSoftware = Caption("Software");
+		softwareCombo = new ThemedComboBox();
+		softwareCombo.Items.AddRange(new object[2] { "Maya", "Blender" });
+		softwareCombo.SelectedIndex = 0;
+		softwareCombo.SelectedIndexChanged += delegate
+		{
+			OnSoftwareChanged();
+		};
 		capShader = Caption("Shader type");
 		shaderCombo = new ThemedComboBox();
 		shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
@@ -1163,9 +1180,11 @@ public partial class MainForm : Form
 		injectorStatus = new Label
 		{
 			AutoSize = false,
-			Text = "Writes %TEMP%/maya_bridge/material_preset.json for the Maya importer.",
+			Text = InjectorHint(),
 			Font = Ui.Small
 		};
+		injectorMaterialCard.Controls.Add(capSoftware);
+		injectorMaterialCard.Controls.Add(softwareCombo);
 		injectorMaterialCard.Controls.Add(capShader);
 		injectorMaterialCard.Controls.Add(shaderCombo);
 		injectorMaterialCard.Controls.Add(materialNameField);
@@ -1212,7 +1231,8 @@ public partial class MainForm : Form
 		injectorMaterialCard.Location = new Point(mx, 0);
 		injectorMaterialCard.Size = new Size(mw, height);
 		int min = mw - Pad * 2;
-		int my = Stack(capShader, shaderCombo, Pad, injectorMaterialCard.ContentTop, min);
+		int my = Stack(capSoftware, softwareCombo, Pad, injectorMaterialCard.ContentTop, min);
+		my = Stack(capShader, shaderCombo, Pad, my, min);
 		materialNameField.Location = new Point(Pad, my);
 		materialNameField.Width = min;
 		injectorStatus.Location = new Point(Pad, materialNameField.Bottom + Ui.S(10));
@@ -1252,6 +1272,30 @@ public partial class MainForm : Form
 		materialNameField.Value = "M_material";
 	}
 
+	private string InjectorHint()
+	{
+		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
+		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
+		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + ".";
+	}
+
+	private void OnSoftwareChanged()
+	{
+		shaderCombo.Items.Clear();
+		if (IsBlender)
+		{
+			shaderCombo.Items.Add("Principled BSDF");
+		}
+		else
+		{
+			shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
+		}
+		shaderCombo.SelectedIndex = 0;
+		shaderCombo.Enabled = shaderCombo.Items.Count > 1;
+		injectorStatus.ForeColor = Theme.Current.TextMuted;
+		injectorStatus.Text = InjectorHint();
+	}
+
 	private void ExportPreset()
 	{
 		Dictionary<MapType, string> dictionary = CurrentMaps();
@@ -1260,16 +1304,17 @@ public partial class MainForm : Form
 			Notifier.Warning("Assign at least one texture map first.");
 			return;
 		}
-		string shaderType = ((shaderCombo.SelectedIndex != 1) ? "openPBRSurface" : "usdPreviewSurface");
+		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
+		string shaderType = (IsBlender ? MaterialPreset.ShaderPrincipled : ((shaderCombo.SelectedIndex != 1) ? MaterialPreset.ShaderOpenPBR : MaterialPreset.ShaderUSD));
 		string text = MaterialPreset.DeriveMaterialName(dictionary);
-		string message = text + " — exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary);
+		string message = text + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary, software);
 		try
 		{
-			string path = MaterialPreset.WriteAtomic(json);
+			string path = MaterialPreset.WriteAtomic(json, software);
 			injectorStatus.ForeColor = Theme.Current.TextMuted;
 			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path);
-			Notifier.Success("Exported the " + text + " preset.");
+			Notifier.Success("Exported the " + text + " preset for " + (IsBlender ? "Blender." : "Maya."));
 		}
 		catch (Exception ex)
 		{

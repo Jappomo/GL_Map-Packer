@@ -1,10 +1,12 @@
 # GL Map Packer 2.1
 
-**Download:** `GLMapPacker-2.1.zip` (app, Maya `Injector.py`, quick start).
+**Download:** `GLMapPacker-2.1.zip` (app, Maya `Injector.py`, Blender `Injector_Blender.py`, quick start).
 Requires Windows 10 or 11 with .NET Framework 4.8.
 
 ## New
 
+- **Injector for Blender**: the Injector tab has a **Software** choice (Maya or Blender). For Blender it writes `%TEMP%/blender_bridge/material_preset.json`, and the new `Injector_Blender.py` add-on (Blender 2.83 to 4.x) builds it into a Principled BSDF material with the right color spaces, a Normal Map node, AO multiplied into Base Color, Opacity and Emission, and assigns it to the selection. The Maya path and `Injector.py` are unchanged.
+- **Tab order**: Batch now sits after Renamer, and Injector is always the last tab, set apart by a small separator.
 - **Batch tab**: point it at a folder and build a stack of steps that run in order: **Pack channels** by suffix (`_AO`, `_Roughness`, `_Metallic` → `_ORM`), **Unpack channels**, **Flip green / vertical / horizontal**, **Invert RGB**, **Resize**, **Normal → Height / Height → Normal / Height → AO**, **PBR auto-correct** and **Rename** (search and replace, prefix, suffix). A live preview shows every file it will write. Export as the source format or PNG / TGA / TIFF / JPEG at 8 or 16 bits, to the same folder, a subfolder or another folder, and keep the sources, move them to `RAW` or send them to the Recycle Bin. Stacks can be saved and loaded as `.glbatch` files.
 - **Validator tab**: checks a PBR texture set (albedo 30–240 sRGB, metal reflectance 60/70–100%, roughness range) and marks failing texels with colour-coded, optionally animated warnings, with an Original / Validated split. Fixes: albedo darks / brights / metal reflectance (hue-preserving, smooth), per-channel AO / roughness / metallic remap (min, max, mid-grey, contrast), normal intensity, and an **Auto-correct** button. Saves `_fixed` maps and re-checks them at full resolution.
 - **Atlas tab**: drop texture sets into the **Layer Stack**, give each layer a size and drag layers to set the order. Layer 1 is placed first; layers pack top-left first, moving down when a row is full, into one atlas per map type (Albedo, Normal, ORM or separate R/AO/M, Emissive, Opacity, Height) with a shared layout, padding that bleeds edge colours for mipmaps, shrink-to-fit, and a `_layout.json` with each material's UV scale and offset.

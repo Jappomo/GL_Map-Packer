@@ -12,6 +12,29 @@ public static class MaterialPreset
 
 	public const string ShaderUSD = "usdPreviewSurface";
 
+	public const string ShaderPrincipled = "principledBSDF";
+
+	public enum Software
+	{
+		Maya,
+		Blender
+	}
+
+	public static string SoftwareKey(Software software)
+	{
+		return (software == Software.Blender) ? "blender" : "maya";
+	}
+
+	public static string BridgeFolder(Software software)
+	{
+		return (software == Software.Blender) ? "blender_bridge" : "maya_bridge";
+	}
+
+	public static string DisplayPath(Software software)
+	{
+		return "%TEMP%/" + BridgeFolder(software) + "/material_preset.json";
+	}
+
 	private static readonly Dictionary<MapType, string[]> Suffixes = new Dictionary<MapType, string[]>
 	{
 		{
@@ -154,11 +177,12 @@ public static class MaterialPreset
 		return stem;
 	}
 
-	public static string BuildJson(string message, string materialName, string shaderType, IDictionary<MapType, string> maps)
+	public static string BuildJson(string message, string materialName, string shaderType, IDictionary<MapType, string> maps, Software software = Software.Maya)
 	{
 		StringBuilder stringBuilder = new StringBuilder();
 		stringBuilder.Append("{\n");
 		stringBuilder.Append("  \"message\": ").Append(JsonString(message)).Append(",\n");
+		stringBuilder.Append("  \"software\": ").Append(JsonString(SoftwareKey(software))).Append(",\n");
 		stringBuilder.Append("  \"materialName\": ").Append(JsonString(materialName)).Append(",\n");
 		stringBuilder.Append("  \"shaderType\": ").Append(JsonString(shaderType)).Append(",\n");
 		stringBuilder.Append("  \"maps\": {");
@@ -249,15 +273,15 @@ public static class MaterialPreset
 		return stringBuilder.ToString();
 	}
 
-	public static string TargetPath()
+	public static string TargetPath(Software software = Software.Maya)
 	{
-		string path = Path.Combine(Path.GetTempPath(), "maya_bridge");
+		string path = Path.Combine(Path.GetTempPath(), BridgeFolder(software));
 		return Path.Combine(path, "material_preset.json");
 	}
 
-	public static string WriteAtomic(string json)
+	public static string WriteAtomic(string json, Software software = Software.Maya)
 	{
-		string text = TargetPath();
+		string text = TargetPath(software);
 		string directoryName = Path.GetDirectoryName(text);
 		Directory.CreateDirectory(directoryName);
 		string text2 = text + ".tmp";
