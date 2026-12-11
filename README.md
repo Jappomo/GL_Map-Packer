@@ -19,10 +19,10 @@
 |---|---|
 | **Pack** | Combine up to four grayscale maps into the R, G, B and A channels of one texture (ORM, mask maps and so on). |
 | **Unpack** | Split a packed texture back into four grayscale channel images. |
-| **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel) and Height → Ambient Occlusion (HBAO), with a live preview and 16-bit PNG output. |
+| **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel), Height → Ambient Occlusion (HBAO), Base Color → Luminance (Rec. 709/601/2020, average or CIE L\*), Base Color → Normal with the DeepBump AI, and Normal → Ambient Occlusion, with a live preview and 16-bit PNG output. |
 | **Atlas** | Drop texture sets (Albedo, Normal, ORM or separate R/AO/M, Emissive…) into a layer stack, give each a size and drag to order them; they pack from the top-left corner into one atlas per map type, with a UV layout file. |
 | **Validator** | Check a PBR set: albedo brightness, metal reflectance (60/70%) and roughness ranges, shown as (animated) warnings on the textures with an original/validated split. Fix by hand (albedo fixes, per-channel ORM remap, normal intensity) or with **Auto-correct**, then save the fixed maps. |
-| **Utility** | Flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. |
+| **Utility** | Adjust: flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. Edit size: tiling (with a seam check), resize (smooth, Lanczos or nearest), upscale ×2/×4 (DeepBump AI or filters) and fill alpha in 5% steps. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
 | **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
 | **Injector** | Pick a material's texture maps, choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender. |
@@ -46,14 +46,16 @@ Also:
 
 ### Download
 
-**[⬇ GLMapPacker-2.1.zip](releases/GLMapPacker-2.1.zip?raw=true)** (about 100 KB) contains:
+**[⬇ GLMapPacker-2.1.zip](releases/GLMapPacker-2.1.zip?raw=true)** (about 5 MB) contains:
 
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab
 - `Injector_Blender.py`: the Blender add-on for the Injector tab
+- `onnxruntime.dll`: Microsoft's ONNX Runtime (MIT), which runs the AI tools; keep it next to the exe
+- `licenses/`: the ONNX Runtime licence and third-party notices
 - `README.txt`: quick start
 
-Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
+Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. The AI tools (Base Color → Normal and AI Upscale) use [DeepBump](https://github.com/HugoTini/DeepBump) by Hugo Tini, released under GPL-3.0; its models (27 MB and 17 MB) aren't bundled and are downloaded once, after you confirm, the first time you use them. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
 
@@ -70,6 +72,7 @@ The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET
    ```
 
 3. The program is written to `Source/bin/Release/GLMapPacker.exe`.
+4. For the AI tools, put `onnxruntime.dll` (x64, from the release zip or [ONNX Runtime's releases](https://github.com/microsoft/onnxruntime/releases), version 1.20 or newer) next to the exe.
 
 ### Project layout
 
@@ -80,11 +83,16 @@ Injector_Blender.py      Blender add-on for presets from the Injector tab
 Source/
   GLMapPacker.csproj     project (net48), app.manifest, app.ico, build.bat
   GLMapPacker/
-    MainForm.cs          window, header and the Pack/Unpack/Utility/Renamer/Injector tabs
+    MainForm.cs          window, header and the Pack/Unpack/Renamer/Injector tabs
     MainForm.Convert.cs  the Convert tab
+    MainForm.Utility.cs  the Utility tab (Adjust and Edit size)
     MainForm.Batch.cs    the Batch tab
     BatchCore.cs         batch steps, planning by file name, and the safe run (temp files, RAW, Recycle Bin)
-    ConvertCore.cs       Normal→Height (FFT / island / mesh), Height→Normal (Sobel), Height→AO (HBAO)
+    ConvertCore.cs       Normal→Height (FFT / island / mesh), Height→Normal (Sobel), Height→AO (HBAO),
+                         Base Color→Luminance, Base Color→Normal, Normal→AO
+    DeepBump.cs          DeepBump model download and tiled inference (normals, upscale)
+    OnnxRuntime.cs       minimal binding to the ONNX Runtime C API
+    EditSize.cs          tiling, resize filters (Lanczos, nearest) and fill alpha
     HeightSolver.cs      coarse-to-fine least-squares height solve for islands and UV seams
     UvMesh.cs            OBJ reader, UV islands, seams and texel rasterising
     FloatImage.cs        Float32 image, resampling

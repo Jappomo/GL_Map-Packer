@@ -7,7 +7,8 @@ using System.Windows.Forms;
 
 namespace GLMapPacker;
 
-// "Convert" tab: Normal -> Height, Height -> Normal and Height -> AO, with a live preview and 16-bit PNG output.
+// "Convert" tab: Normal -> Height, Height -> Normal, Height -> AO, Base Color -> Luminance, Base Color -> Normal
+// (DeepBump) and Normal -> AO, with a live preview and 16-bit PNG output.
 public partial class MainForm
 {
 	private const int CvPreviewSide = 512;
@@ -95,6 +96,46 @@ public partial class MainForm
 
 	private ThemedComboBox cvResolutionCombo;
 
+	// Base Color -> Luminance
+	private Panel cvPanelLum;
+
+	private ThemedComboBox cvLumCombo;
+
+	private Label cvLumFormula;
+
+	private ThemedCheckBox cvLumLinearChk;
+
+	private ThemedCheckBox cvLumAutoChk;
+
+	private ThemedCheckBox cvLumInvertChk;
+
+	// Base Color -> Normal (DeepBump)
+	private Panel cvPanelAI;
+
+	private ThemedComboBox cvOverlapCombo;
+
+	private ThemedSlider cvAiStrength;
+
+	private ThemedComboBox cvAiFormatCombo;
+
+	private Label cvAiStatus;
+
+	private FlatButton cvAiDownloadBtn;
+
+	// The network's output for the current preview copy; the strength and format sliders reuse it.
+	private FloatImage cvAiRaw;
+
+	private FloatImage cvAiRawSource;
+
+	private DeepBump.Overlap cvAiRawOverlap;
+
+	private bool cvAiDownloading;
+
+	// Normal -> AO: the normal format, above the shared AO settings.
+	private Panel cvPanelN2AO;
+
+	private ThemedComboBox cvN2AOFormatCombo;
+
 	// 8-bit / 16-bit PNG output; follows the loaded file, click to override.
 	private SegmentedToggle cvBitToggle;
 
@@ -155,7 +196,7 @@ public partial class MainForm
 		{
 			Width = CvColumnWidth
 		};
-		cvModeCombo.Items.AddRange(new object[3] { "Normal → Height", "Height → Normal (Sobel)", "Height → Ambient Occlusion (HBAO)" });
+		cvModeCombo.Items.AddRange(new object[6] { "Normal → Height", "Height → Normal (Sobel)", "Height → Ambient Occlusion (HBAO)", "Base Color → Luminance", "Base Color → Normal (DeepBump AI)", "Normal → Ambient Occlusion" });
 		cvModeCombo.SelectedIndex = 0;
 		cvModeCombo.SelectedIndexChanged += delegate
 		{
@@ -249,9 +290,13 @@ public partial class MainForm
 			QueueConvertPreview();
 		};
 		cvPanelAO = CvModePanel(cvAoRadius, cvAoDepth, cvAoIntensity, cvAoContrast, CvLabel("AoS", "Sampling"), cvAoSamplingCombo, CvLabel("AoQ", "Quality"), cvAoQualityCombo);
+		BuildConvertExtraPanels();
 		cvSettingsCard.Controls.Add(cvPanelN2H);
 		cvSettingsCard.Controls.Add(cvPanelH2N);
 		cvSettingsCard.Controls.Add(cvPanelAO);
+		cvSettingsCard.Controls.Add(cvPanelLum);
+		cvSettingsCard.Controls.Add(cvPanelAI);
+		cvSettingsCard.Controls.Add(cvPanelN2AO);
 		cvCapRes = CvLabel("Res", "Output resolution");
 		cvOutputCard.Controls.Add(cvCapRes);
 		cvResolutionCombo = new ThemedComboBox
@@ -376,7 +421,8 @@ public partial class MainForm
 		{
 			c.Location = new Point(0, y);
 			panel.Controls.Add(c);
-			y += (c is Label) ? Ui.S(20) : (c.Height + Ui.S(10));
+			// Captions sit tight above their control; fixed-size hint labels take their own height.
+			y += (c is Label l && l.AutoSize) ? Ui.S(20) : (c.Height + Ui.S(10));
 		}
 		panel.Size = new Size(CvColumnWidth, y);
 		return panel;
@@ -499,7 +545,21 @@ public partial class MainForm
 		int mode = cvModeCombo.SelectedIndex;
 		cvPanelN2H.Visible = mode == 0;
 		cvPanelH2N.Visible = mode == 1;
-		cvPanelAO.Visible = mode == 2;
+		cvPanelAO.Visible = mode == 2 || mode == 5;
+		cvPanelLum.Visible = mode == 3;
+		cvPanelAI.Visible = mode == 4;
+		cvPanelN2AO.Visible = mode == 5;
+		cvPreview.EmptyText = mode switch
+		{
+			0 or 5 => "Drop a normal map",
+			3 or 4 => "Drop a base color map",
+			_ => "Drop a height map",
+		};
+		if (mode == 4)
+		{
+			UpdateAiStatus();
+		}
+		LayoutConvertPage();
 	}
 
 	private void LayoutConvertPage()
@@ -519,7 +579,7 @@ public partial class MainForm
 		cvPanelN2H.Location = new Point(Pad, y + Ui.S(4));
 		cvPanelN2H.Width = inner;
 		LayoutN2HPanel();
-		foreach (Panel p in new Panel[2] { cvPanelH2N, cvPanelAO })
+		foreach (Panel p in new Panel[5] { cvPanelH2N, cvPanelAO, cvPanelLum, cvPanelAI, cvPanelN2AO })
 		{
 			p.Location = new Point(Pad, y + Ui.S(4));
 			p.Width = inner;
@@ -527,6 +587,11 @@ public partial class MainForm
 			{
 				c.Width = inner;
 			}
+		}
+		// Normal -> AO stacks its format choice above the shared AO settings.
+		if (cvModeCombo.SelectedIndex == 5)
+		{
+			cvPanelAO.Top = cvPanelN2AO.Bottom;
 		}
 		int px = side + Gap;
 		int pw = width - px;
@@ -576,6 +641,7 @@ public partial class MainForm
 			// Output bit depth starts at the source's; the toggle can still override it.
 			cvBitToggle.SelectedIndex = img.SourceBitDepth >= 16 ? 1 : 0;
 			cvProxy = null;
+			cvAiRaw = null;
 			cvProxySide = -1;
 			cvSaveBtn.Enabled = true;
 			GuessConvertMode(path);
@@ -598,11 +664,19 @@ public partial class MainForm
 	{
 		string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
 		bool looksNormal = name.Contains("normal") || Settings.SuffixList(Settings.MapKind.Normal).Any(sfx => name.EndsWith(sfx.ToLowerInvariant()));
-		if (looksNormal && cvModeCombo.SelectedIndex != 0)
+		bool looksColor = name.Contains("basecolor") || name.Contains("albedo") || name.Contains("diffuse") || Settings.SuffixList(Settings.MapKind.Albedo).Any(sfx => name.EndsWith(sfx.ToLowerInvariant()));
+		int mode = cvModeCombo.SelectedIndex;
+		bool normalMode = mode == 0 || mode == 5;
+		bool colorMode = mode == 3 || mode == 4;
+		if (looksNormal && !normalMode)
 		{
 			cvModeCombo.SelectedIndex = 0;
 		}
-		else if (!looksNormal && cvModeCombo.SelectedIndex == 0)
+		else if (looksColor && !colorMode)
+		{
+			cvModeCombo.SelectedIndex = 3;
+		}
+		else if (!looksNormal && !looksColor && (normalMode || colorMode))
 		{
 			cvModeCombo.SelectedIndex = 1;
 		}
@@ -636,6 +710,9 @@ public partial class MainForm
 		{
 			1 => ConvertCore.Mode.HeightToNormal,
 			2 => ConvertCore.Mode.HeightToAO,
+			3 => ConvertCore.Mode.ColorToLuminance,
+			4 => ConvertCore.Mode.ColorToNormal,
+			5 => ConvertCore.Mode.NormalToAO,
 			_ => ConvertCore.Mode.NormalToHeight,
 		};
 		s.HeightIntensity = (float)cvIntensity.Value;
@@ -655,7 +732,20 @@ public partial class MainForm
 		s.NormalStrength = (float)cvStrength.Value;
 		s.NormalSmoothing = (float)cvSmoothing.Value;
 		s.InvertHeight = cvInvertChk.Checked;
-		s.DirectX = (s.Mode == ConvertCore.Mode.NormalToHeight ? cvN2HFormatCombo : cvH2NFormatCombo).SelectedIndex == 1;
+		ThemedComboBox format = s.Mode switch
+		{
+			ConvertCore.Mode.NormalToHeight => cvN2HFormatCombo,
+			ConvertCore.Mode.ColorToNormal => cvAiFormatCombo,
+			ConvertCore.Mode.NormalToAO => cvN2AOFormatCombo,
+			_ => cvH2NFormatCombo,
+		};
+		s.DirectX = format.SelectedIndex == 1;
+		s.Luma = (ConvertCore.LumaEquation)Math.Max(0, cvLumCombo.SelectedIndex);
+		s.LumaLinear = cvLumLinearChk.Checked;
+		s.LumaAutoLevels = cvLumAutoChk.Checked;
+		s.LumaInvert = cvLumInvertChk.Checked;
+		s.Overlap = (DeepBump.Overlap)Math.Max(0, cvOverlapCombo.SelectedIndex);
+		s.AiStrength = (float)cvAiStrength.Value;
 		s.AoRadius = (float)cvAoRadius.Value;
 		s.AoDepth = (float)cvAoDepth.Value;
 		s.AoIntensity = (float)cvAoIntensity.Value;
@@ -716,7 +806,35 @@ public partial class MainForm
 			}
 			FloatImage input = cvProxy;
 			double pxScale = (double)input.Width / outSize.Width;
-			FloatImage result = await Task.Run(() => ConvertCore.Run(input, settings, pxScale, null));
+			FloatImage result;
+			if (settings.Mode == ConvertCore.Mode.ColorToNormal)
+			{
+				if (!AiReady(DeepBump.Model.Normals))
+				{
+					cvPreview.Image = cvSourceBitmap;
+					return;
+				}
+				// The network is the slow part; strength and format changes reuse its output.
+				if (cvAiRaw == null || cvAiRawSource != input || cvAiRawOverlap != settings.Overlap)
+				{
+					cvStatus.Text = "Running DeepBump on the preview…";
+					FloatImage raw = await Task.Run(() => DeepBump.ColorToNormals(input, settings.Overlap, null));
+					if (version != cvPreviewVersion || source != cvSource)
+					{
+						return;
+					}
+					cvAiRaw = raw;
+					cvAiRawSource = input;
+					cvAiRawOverlap = settings.Overlap;
+					UpdateConvertStatus();
+				}
+				FloatImage cached = cvAiRaw;
+				result = await Task.Run(() => ConvertCore.ShapeNormals(cached, settings));
+			}
+			else
+			{
+				result = await Task.Run(() => ConvertCore.Run(input, settings, pxScale, null));
+			}
 			if (version != cvPreviewVersion || source != cvSource)
 			{
 				return;
@@ -728,6 +846,7 @@ public partial class MainForm
 		}
 		catch (Exception ex)
 		{
+			UpdateConvertStatus();
 			Notifier.Error("Preview failed: " + ex.Message);
 		}
 	}
@@ -739,10 +858,16 @@ public partial class MainForm
 			return;
 		}
 		ConvertCore.Settings settings = CurrentConvertSettings();
+		if (settings.Mode == ConvertCore.Mode.ColorToNormal && !AiReady(DeepBump.Model.Normals))
+		{
+			Notifier.Warning("Download the DeepBump model first (button in the settings on the left).");
+			return;
+		}
 		string suffix = settings.Mode switch
 		{
-			ConvertCore.Mode.HeightToNormal => Settings.Primary(Settings.MapKind.Normal),
-			ConvertCore.Mode.HeightToAO => Settings.Primary(Settings.MapKind.AO),
+			ConvertCore.Mode.HeightToNormal or ConvertCore.Mode.ColorToNormal => Settings.Primary(Settings.MapKind.Normal),
+			ConvertCore.Mode.HeightToAO or ConvertCore.Mode.NormalToAO => Settings.Primary(Settings.MapKind.AO),
+			ConvertCore.Mode.ColorToLuminance => "_Luminance",
 			_ => Settings.Primary(Settings.MapKind.Height),
 		};
 		string path;
@@ -789,6 +914,187 @@ public partial class MainForm
 			cvSaveBtn.Enabled = true;
 			cvLoadBtn.Enabled = true;
 			cvProgress.Value = 0;
+		}
+	}
+
+	private void BuildConvertExtraPanels()
+	{
+		// Base Color -> Luminance
+		cvLumCombo = new ThemedComboBox
+		{
+			Width = CvColumnWidth
+		};
+		cvLumCombo.Items.AddRange(new object[5] { "Rec. 709 / sRGB", "Rec. 601", "Rec. 2020", "Average", "CIE L* (perceptual)" });
+		cvLumCombo.SelectedIndex = 0;
+		cvLumFormula = new Label
+		{
+			Name = "capCvLumFormula",
+			AutoSize = false,
+			Font = Ui.Small,
+			Size = new Size(CvColumnWidth, Ui.S(20))
+		};
+		cvLumLinearChk = new ThemedCheckBox
+		{
+			Text = "Linear light (decode sRGB first)",
+			Width = CvColumnWidth,
+			Checked = true
+		};
+		cvLumAutoChk = new ThemedCheckBox
+		{
+			Text = "Stretch to full range (auto levels)",
+			Width = CvColumnWidth
+		};
+		cvLumInvertChk = new ThemedCheckBox
+		{
+			Text = "Invert",
+			Width = CvColumnWidth
+		};
+		Label lumHint = new Label
+		{
+			Name = "capCvLumHint",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Linear light gives true luminance; off, the weights apply to the sRGB values (luma). Saved as a grayscale map.",
+			Size = new Size(CvColumnWidth, Ui.S(48))
+		};
+		cvLumCombo.SelectedIndexChanged += delegate
+		{
+			UpdateLumaFormula();
+			QueueConvertPreview();
+		};
+		foreach (ThemedCheckBox chk in new ThemedCheckBox[3] { cvLumLinearChk, cvLumAutoChk, cvLumInvertChk })
+		{
+			chk.CheckedChanged += delegate
+			{
+				QueueConvertPreview();
+			};
+		}
+		cvPanelLum = CvModePanel(CvLabel("Luma", "Luminance equation"), cvLumCombo, cvLumFormula, cvLumLinearChk, cvLumAutoChk, cvLumInvertChk, lumHint);
+		UpdateLumaFormula();
+		// Base Color -> Normal (DeepBump)
+		cvOverlapCombo = new ThemedComboBox
+		{
+			Width = CvColumnWidth
+		};
+		cvOverlapCombo.Items.AddRange(new object[3] { "Small (fastest)", "Medium", "Large (smoothest blending)" });
+		cvOverlapCombo.SelectedIndex = 1;
+		cvOverlapCombo.SelectedIndexChanged += delegate
+		{
+			QueueConvertPreview();
+		};
+		cvAiStrength = CvSlider("Strength", 0.0, 3.0, 1.0, 2);
+		cvAiFormatCombo = CvYCombo();
+		cvAiStatus = new Label
+		{
+			Name = "capCvAiStatus",
+			AutoSize = false,
+			Font = Ui.Small,
+			Size = new Size(CvColumnWidth, Ui.S(50))
+		};
+		cvAiDownloadBtn = new FlatButton
+		{
+			Text = "Download model (" + DeepBump.SizeText(DeepBump.Model.Normals) + ")",
+			Role = FlatButton.ButtonRole.Accent,
+			Width = CvColumnWidth
+		};
+		cvAiDownloadBtn.Click += async delegate
+		{
+			if (await DownloadAiModel(DeepBump.Model.Normals, cvProgress))
+			{
+				UpdateAiStatus();
+				QueueConvertPreview();
+			}
+		};
+		cvPanelAI = CvModePanel(CvLabel("Overlap", "Tile overlap"), cvOverlapCombo, cvAiStrength, CvLabel("AiFmt", "Normal map format"), cvAiFormatCombo, cvAiStatus, cvAiDownloadBtn);
+		UpdateAiStatus();
+		// Normal -> AO
+		cvN2AOFormatCombo = CvYCombo();
+		cvPanelN2AO = CvModePanel(CvLabel("N2AOFmt", "Normal map format"), cvN2AOFormatCombo);
+	}
+
+	private void UpdateLumaFormula()
+	{
+		cvLumFormula.Text = cvLumCombo.SelectedIndex switch
+		{
+			1 => "Y = 0.299 R + 0.587 G + 0.114 B",
+			2 => "Y = 0.2627 R + 0.6780 G + 0.0593 B",
+			3 => "Y = (R + G + B) / 3",
+			4 => "L* = 116 f(Y) - 16, from Rec. 709 Y",
+			_ => "Y = 0.2126 R + 0.7152 G + 0.0722 B",
+		};
+		// L* always works on linear values.
+		cvLumLinearChk.Enabled = cvLumCombo.SelectedIndex != 4;
+	}
+
+	private void UpdateAiStatus()
+	{
+		if (cvAiStatus == null)
+		{
+			return;
+		}
+		bool runtime = OnnxRuntime.IsAvailable;
+		bool model = DeepBump.IsInstalled(DeepBump.Model.Normals);
+		if (!runtime)
+		{
+			cvAiStatus.Text = "onnxruntime.dll is missing. It comes in the release zip, next to GLMapPacker.exe.";
+		}
+		else if (!model)
+		{
+			cvAiStatus.Text = "Needs the DeepBump model (" + DeepBump.SizeText(DeepBump.Model.Normals) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
+		}
+		else
+		{
+			cvAiStatus.Text = "DeepBump predicts the normal map from the image. The preview runs on a 512 px copy, so fine detail can differ in the saved map.";
+		}
+		cvAiDownloadBtn.Visible = runtime && !model;
+		cvAiDownloadBtn.Enabled = !cvAiDownloading;
+	}
+
+	private static bool AiReady(DeepBump.Model m)
+	{
+		return OnnxRuntime.IsAvailable && DeepBump.IsInstalled(m);
+	}
+
+	// Asks first (size, licence, source), then downloads with progress. Returns true once installed.
+	private async Task<bool> DownloadAiModel(DeepBump.Model m, ThemedProgress bar)
+	{
+		if (DeepBump.IsInstalled(m))
+		{
+			return true;
+		}
+		if (cvAiDownloading)
+		{
+			return false;
+		}
+		string text = "Download the DeepBump " + (m == DeepBump.Model.Normals ? "normal map" : "upscale") + " model (" + DeepBump.SizeText(m) + ") from github.com/HugoTini/DeepBump?\n\nDeepBump is by Hugo Tini, released under the GPL-3.0 licence. It is saved to:\n" + DeepBump.Folder;
+		if (MessageBox.Show(this, text, "DeepBump model", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+		{
+			return false;
+		}
+		cvAiDownloading = true;
+		UpdateAiStatus();
+		UpdateUtilAiStatus();
+		Progress<int> progress = new Progress<int>(delegate(int v)
+		{
+			bar.Value = v;
+		});
+		try
+		{
+			await Task.Run(() => DeepBump.Download(m, progress, System.Threading.CancellationToken.None));
+			Notifier.Success("Installed " + DeepBump.FileName(m) + ".");
+			return true;
+		}
+		catch (Exception ex)
+		{
+			Notifier.Error("Download failed: " + ex.Message);
+			return false;
+		}
+		finally
+		{
+			cvAiDownloading = false;
+			bar.Value = 0;
+			UpdateAiStatus();
+			UpdateUtilAiStatus();
 		}
 	}
 }

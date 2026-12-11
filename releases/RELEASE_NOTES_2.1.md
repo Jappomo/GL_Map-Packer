@@ -1,10 +1,13 @@
 # GL Map Packer 2.1
 
-**Download:** `GLMapPacker-2.1.zip` (app, Maya `Injector.py`, Blender `Injector_Blender.py`, quick start).
+**Download:** `GLMapPacker-2.1.zip` (app, Maya `Injector.py`, Blender `Injector_Blender.py`, `onnxruntime.dll` for the AI tools, quick start).
 Requires Windows 10 or 11 with .NET Framework 4.8.
 
 ## New
 
+- **Convert** gains three modes: **Base Color → Luminance** (Rec. 709 / sRGB, Rec. 601, Rec. 2020, average or CIE L*, in linear light or on sRGB values, with auto levels and invert); **Base Color → Normal (DeepBump AI)**, which predicts a normal map from a color image with tile overlap, strength and OpenGL/DirectX settings; and **Normal → Ambient Occlusion**, which integrates the normal map and runs the HBAO settings on it.
+- **Utility > Edit size**: **Tiling** (1 to 8 across and down, keep original size, offset by half to check seams), **Resize** (longest-side presets or exact size, keep aspect ratio, Smooth, Lanczos or Nearest), **Upscale** ×2 or ×4 (DeepBump AI, Lanczos or Smooth) and **Fill alpha** (0 to 1 in 5% steps). The flips and invert move under **Adjust**.
+- **AI tools**: DeepBump by Hugo Tini (GPL-3.0) runs on the CPU through ONNX Runtime (MIT, `onnxruntime.dll` in the zip). Its models (27 MB for normals, 17 MB for upscaling) are downloaded once from the DeepBump repository, after you confirm, and checked against a fixed SHA-256.
 - **Settings** (gear at the top right, replacing the theme switch): six themes (Original Light and Original Dark plus Paper, Mint, Midnight and Graphite) or Follow Windows; interface size (Auto or 75 to 200%); reduce motion; default normal map convention, output format, PNG bit depth and Convert resolution; texture and material prefixes and a map suffix dictionary used by Batch, Atlas, Convert and the Injector; the Batch sources folder name, Recycle Bin or permanent delete, overwrite confirmation, opening the output folder after saving and remembering the Batch session; the Injector's default software, bridge folder and an Assign to selection toggle, plus a two-step setup for Maya and Blender: install the importer to any folder, then copy a ready run command to the clipboard. A **?** button in the header opens the tutorial. Saved in `%APPDATA%\GLMapPacker\settings.json`.
 - **Injector for Blender**: the Injector tab has a **Software** choice (Maya or Blender). For Blender it writes `%TEMP%/blender_bridge/material_preset.json`, and the new `Injector_Blender.py` add-on (Blender 2.83 to 4.x) builds it into a Principled BSDF material with the right color spaces, a Normal Map node, AO multiplied into Base Color, Opacity and Emission, and assigns it to the selection. The Maya path and `Injector.py` are unchanged.
 - **Tab order**: Batch now sits after Renamer, and Injector is always the last tab, set apart by a small separator.

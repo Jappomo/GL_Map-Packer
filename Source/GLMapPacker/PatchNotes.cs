@@ -31,8 +31,10 @@ public static class PatchNotes
 			Tags = new string[1] { "AI Edited" },
 			Date = "December 2026",
 			Title = "Batch, Blender and Settings",
-			Notes = new string[11]
+			Notes = new string[13]
 			{
+				"Convert: Base Color to Luminance (Rec. 709, 601, 2020, average or CIE L*), Base Color to Normal with DeepBump AI, and Normal to AO.",
+				"Utility: Edit size tools (tiling, resize, AI or filter upscale, fill alpha in 5% steps).",
 				"Settings page behind the gear: six themes (Original Light, Original Dark, Paper, Mint, Midnight, Graphite) or Follow Windows, interface size, reduce motion.",
 				"Your own map suffixes and prefixes, used by Batch, Atlas, Convert and the Injector; default normal convention, output format and bit depth.",
 				"Batch tab: a stack of steps over a whole folder (pack by suffix, unpack, flip, resize, convert, PBR auto-correct, rename) with a live preview; sources kept, moved or deleted.",

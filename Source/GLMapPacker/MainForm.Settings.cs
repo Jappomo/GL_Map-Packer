@@ -700,6 +700,7 @@ public partial class MainForm
 		StRow(0, name);
 		StRow(10, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
 		StRow(4, StText("The tool is free to use for commercial and non-commercial products.", Ui.Body));
+		StHint("AI tools use DeepBump by Hugo Tini (GPL-3.0, models downloaded on request) and ONNX Runtime by Microsoft (MIT).", 8);
 		StHint("Settings are saved in " + Settings.FilePath + ".", 16);
 		FlatButton folder = StButton("Open settings folder");
 		folder.Click += delegate

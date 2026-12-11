@@ -79,9 +79,11 @@ At the bottom of the tab:
 
 - **Output resolution:** keep the source size, or resample to 512, 1024, 2048 or 4096 px (longest side).
 - **PNG bit depth:** starts at the bit depth of the file you loaded (a 16-bit PNG gives 16-bit, anything else 8-bit). Click the other side to change it for this file.
-- **Load map** and **Save result.** The save dialog suggests `<name>_height.png`, `_normal.png` or `_ao.png`.
+- **Load map** and **Save result.** The save dialog suggests `<name>_height.png`, `_normal.png`, `_ao.png` or `_luminance.png`.
 
-When you load a file, the mode is picked from its name: a file whose name contains `normal` or ends in `_n`, `_nrm` or `_nor` starts in **Normal → Height**, and anything else starts in **Height → Normal**.
+There are six modes: **Normal → Height**, **Height → Normal**, **Height → Ambient Occlusion**, **Base Color → Luminance**, **Base Color → Normal (DeepBump AI)** and **Normal → Ambient Occlusion**.
+
+When you load a file, the mode is picked from its name: a normal map (a name containing `normal` or ending in your normal suffixes, such as `_n` or `_nrm`) starts in **Normal → Height**, a base color map (`basecolor`, `albedo`, `diffuse` or your albedo suffixes) starts in **Base Color → Luminance**, and anything else starts in **Height → Normal**. A mode that already fits the file is kept.
 
 ### Normal → Height
 
@@ -156,6 +158,41 @@ Generates an AO map from a height map, using horizon-based ambient occlusion in 
 | **Quality** | 8, 16 or 32 sample directions. Higher quality is smoother but slower to save. |
 
 > **Tip:** use **16-bit** height maps where you can. 8-bit heights have only 256 levels, which shows up as contour lines in normals and AO. If an 8-bit height is all you have, a little **Smoothing** (Height → Normal) or a larger **Radius** (AO) hides the steps.
+
+### Base Color → Luminance
+
+Turns a color map into a grayscale luminance map, for example as a starting point for a height, roughness or mask map.
+
+![Base Color to Luminance](images/convert-luminance.png)
+
+| Setting | What it does |
+|---|---|
+| **Luminance equation** | **Rec. 709 / sRGB** (Y = 0.2126 R + 0.7152 G + 0.0722 B, the default), **Rec. 601** (0.299, 0.587, 0.114), **Rec. 2020** (0.2627, 0.6780, 0.0593), **Average** ((R + G + B) / 3) or **CIE L\*** (perceptual lightness). The formula in use is shown under the list. |
+| **Linear light** | On (default): decodes sRGB first, weights the linear values (true luminance) and encodes the result back to sRGB. Off: weights the sRGB values directly (luma, as video does). CIE L\* always works in linear light. |
+| **Stretch to full range** | Auto levels: the darkest pixel becomes black and the brightest white. |
+| **Invert** | Swaps dark and light. |
+
+### Base Color → Normal (DeepBump AI)
+
+Predicts a normal map from a color image with [DeepBump](https://github.com/HugoTini/DeepBump), a neural network by Hugo Tini. It works best on photos and painted textures of surfaces such as stone, wood, fabric or ground.
+
+![Base Color to Normal with DeepBump](images/convert-color-to-normal.png)
+
+**First use:** press **Download model (27 MB)** in the settings on the left. The app asks before downloading, fetches `deepbump256.onnx` once from the DeepBump repository on GitHub, checks it, and keeps it in `%APPDATA%\GLMapPacker\DeepBump`. DeepBump is released under the GPL-3.0 licence, so the model isn't bundled with the app. It runs on the CPU through ONNX Runtime (`onnxruntime.dll`, included in the zip next to the exe).
+
+| Setting | What it does |
+|---|---|
+| **Tile overlap** | The image is processed in 256 px tiles that overlap and blend. **Small** is fastest, **Large** blends the tiles most smoothly. |
+| **Strength** | Scales the slopes of the predicted normals. 1 is DeepBump's own result, 0 is flat. |
+| **Normal map format** | OpenGL (Y+) or DirectX (Y−). |
+
+The preview runs the network on a 512 px copy, so fine detail can differ a little from the saved map, which runs at full resolution. Changing **Strength** or the format reuses the last result and is instant. On a 4-core processor a 2K map takes about 3 seconds with Medium overlap and 5 with Large.
+
+### Normal → Ambient Occlusion
+
+Generates an AO map straight from a normal map. The normal map is first integrated into a height field (the same solve as Normal → Height, tileable), then the [HBAO](#height--ambient-occlusion-hbao) settings apply: **Radius**, **Height depth**, **Intensity**, **Contrast**, **Sampling** and **Quality**. Set **Normal map format** to match your map.
+
+![Normal to AO](images/convert-normal-to-ao.png)
 
 ---
 
@@ -236,19 +273,33 @@ Check a PBR texture set (metal/roughness) against physically based ranges, see e
 
 ## Utility
 
-Quick fixes for a single texture. Operations stack: each **Apply** runs on the current result.
+Quick operations on a single texture. Operations stack: each **Apply** runs on the current result. Pick a **Tool** at the top: **Adjust** or **Edit size**.
 
 ![Utility tab](images/utility.png)
 
 1. Drop a texture onto the preview, or press **Load texture**.
-2. Pick an **Operation**:
-   - **Flip Y**: converts a normal map between OpenGL and DirectX.
-   - **Flip vertical** or **Flip horizontal**: mirrors the whole image.
-   - **Invert RGB**: makes a negative, for example roughness ↔ smoothness.
+2. Pick a **Tool** and an **Operation**, and set its options.
 3. Press **Apply**. Drag the divider to compare **Original** and **Result**.
 4. Choose a **Format** and press **Save result**. It's saved as `<name>_util.<ext>`.
 
 To start over, load the file again.
+
+**Adjust**
+
+- **Flip Y**: converts a normal map between OpenGL and DirectX.
+- **Flip vertical** or **Flip horizontal**: mirrors the whole image.
+- **Invert RGB**: makes a negative, for example roughness ↔ smoothness.
+
+**Edit size**
+
+![Utility: Edit size](images/utility-edit-size.png)
+
+- **Tiling**: repeats the texture **Tiles across** × **Tiles down** times (1 to 8 each). **Keep original size** scales the tiled result back to the original size. **Offset by half** shifts the image by half its width and height, so the texture's edges meet in the middle: a quick way to check that it tiles without seams.
+- **Resize**: pick a **Longest side** preset (256 to 8192 px) or type a **Width** and **Height**. **Keep aspect ratio** makes the other side follow. **Filter**: **Smooth** (soft, no ringing), **Sharp (Lanczos)** (crisp edges) or **Nearest** (pixel art, ID maps and masks, no new colors).
+- **Upscale**: enlarges ×2 or ×4. **Method**: **AI (DeepBump)** adds detail while enlarging and works best on color maps, for images up to 2048 px (512 to 2048 px takes about 11 seconds on a 4-core processor); it needs the DeepBump upscale model (17 MB), downloaded once on first use like the normal map model in Convert. **Sharp (Lanczos)** and **Smooth** are plain filters that work offline on any image.
+- **Fill alpha**: sets the alpha channel of every pixel to the **Alpha** value, from 0 (fully transparent) to 1 (fully opaque) in steps of 5%. Save as PNG, TGA or TIFF to keep the alpha.
+
+The size tools go up to 8192 px.
 
 ---
 

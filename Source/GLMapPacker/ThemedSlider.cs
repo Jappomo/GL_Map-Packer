@@ -32,6 +32,9 @@ public class ThemedSlider : Control, IThemeable
 
 	public double DefaultValue { get; set; }
 
+	// When above 0, the value snaps to multiples of Step (from Minimum) and the track shows a tick per step.
+	public double Step { get; set; }
+
 	public double Minimum
 	{
 		get
@@ -66,7 +69,12 @@ public class ThemedSlider : Control, IThemeable
 		}
 		set
 		{
-			double v = Math.Max(min, Math.Min(max, Math.Round(value, Decimals)));
+			double v = value;
+			if (Step > 0.0)
+			{
+				v = min + Math.Round((v - min) / Step) * Step;
+			}
+			v = Math.Max(min, Math.Min(max, Math.Round(v, Decimals)));
 			if (v != val)
 			{
 				val = v;
@@ -172,7 +180,7 @@ public class ThemedSlider : Control, IThemeable
 
 	protected override void OnMouseWheel(MouseEventArgs e)
 	{
-		double step = Math.Max(Math.Pow(10.0, -Decimals), (max - min) / 100.0);
+		double step = Step > 0.0 ? Step : Math.Max(Math.Pow(10.0, -Decimals), (max - min) / 100.0);
 		Value = val + Math.Sign(e.Delta) * step;
 		base.OnMouseWheel(e);
 	}
@@ -201,6 +209,17 @@ public class ThemedSlider : Control, IThemeable
 		{
 			using SolidBrush brush = new SolidBrush(current.TrackBackground);
 			graphics.FillPath(brush, path);
+		}
+		if (Step > 0.0 && max > min && (max - min) / Step <= 40.0)
+		{
+			int count = (int)Math.Round((max - min) / Step);
+			using SolidBrush tick = new SolidBrush(Theme.Mix(current.TrackBackground, current.TextMuted, 0.6));
+			for (int i = 0; i <= count; i++)
+			{
+				int tx = t.Left + (int)Math.Round((double)i / count * t.Width);
+				int th = i % 2 == 0 ? Ui.S(5) : Ui.S(3);
+				graphics.FillRectangle(tick, tx, t.Bottom + Ui.S(4), Math.Max(1, Ui.S(1)), th);
+			}
 		}
 		double f = max > min ? (val - min) / (max - min) : 0.0;
 		int thumbX = t.Left + (int)Math.Round(f * t.Width);
