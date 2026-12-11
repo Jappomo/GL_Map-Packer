@@ -358,7 +358,7 @@ Click the **gear** at the top right. Pick a section on the left; every change ap
 **Appearance**
 
 - **Theme:** **Light**, **Dark** or **Follow Windows** (switches with the Windows app mode). Click a theme card to use it: **Original Light**, **Paper** (warm, terracotta accent) or **Mint** (cool, teal accent) for light; **Original Dark**, **Midnight** (navy, violet accent) or **Graphite** (neutral grey, amber accent) for dark. With Follow Windows, your chosen light and dark themes are used in turn.
-- **Interface size:** Auto follows the Windows display scale, or pick 100% to 200%. Press **Restart now** to apply it.
+- **Interface size:** Auto follows the Windows display scale, or pick 75% to 200%. Press **Restart now** to apply it.
 - **Reduce motion:** turns off the sliding tab pill, the toast animation and the animated warning stripes in the Validator.
 
 ![The Paper theme](images/settings-paper.png)

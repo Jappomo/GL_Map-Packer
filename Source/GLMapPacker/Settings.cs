@@ -33,7 +33,7 @@ public static class Settings
 
 	public static readonly MapKind[] MapKinds = (MapKind[])Enum.GetValues(typeof(MapKind));
 
-	public static readonly int[] ScaleOptions = new int[6] { 0, 100, 125, 150, 175, 200 };
+	public static readonly int[] ScaleOptions = new int[7] { 0, 75, 100, 125, 150, 175, 200 };
 
 	public static readonly int[] ResolutionOptions = new int[5] { 0, 512, 1024, 2048, 4096 };
 
