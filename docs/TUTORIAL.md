@@ -283,7 +283,7 @@ Run the tools over a whole folder at once: pack, unpack, flip, resize, convert, 
 3. **Preview** lists every file the batch will write, what it is made from and the steps that make it. Notes in yellow flag things like a pack set with a missing map; a result in red replaces a file that already exists.
 4. **Export:** choose the **Format** (*Same as source* keeps each file's format), the **Bit depth**, where to **Save to** (the same folder, a subfolder, or another folder) and what happens to the **Source files after processing**:
    - **Keep**: they stay where they are.
-   - **Move to RAW**: they move into a `RAW` folder next to them.
+   - **Move**: they move into a `RAW` folder next to them.
    - **Delete**: they go to the Recycle Bin.
 
    Only files that were replaced (packed, flipped, renamed…) are moved or deleted. A file a step only reads, such as the input of a conversion, stays where it is.

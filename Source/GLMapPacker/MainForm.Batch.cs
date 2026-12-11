@@ -275,7 +275,7 @@ public partial class MainForm
 		bpCapSources = Caption("Source files after processing");
 		bpSources = new SegmentedToggle
 		{
-			Options = new string[3] { "Keep", "Move to RAW", "Delete" }
+			Options = new string[3] { "Keep", "Move", "Delete" }
 		};
 		bpSources.SelectedIndexChanged += delegate
 		{
