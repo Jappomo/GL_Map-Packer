@@ -243,14 +243,13 @@ public partial class MainForm : Form
 		// The tutorial isn't a setting, so it gets its own button in the corner.
 		helpButton = new GearButton
 		{
-			Glyph = GearButton.GlyphKind.Help,
-			Label = "Tutorial"
+			Glyph = GearButton.GlyphKind.Help
 		};
 		helpButton.Click += delegate
 		{
 			OpenExternal(TutorialUrl);
 		};
-		new ToolTip().SetToolTip(helpButton, "Open the tutorial in your browser");
+		new ToolTip().SetToolTip(helpButton, "Tutorial");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
 		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Batch", "Injector" };

@@ -19,7 +19,7 @@ This guide walks through every tab. Each section is short: load something, chang
 
 ## The basics
 
-Tabs run across the top. On the right, **Tutorial** opens this page and the gear opens [Settings](#settings), where you pick the theme and set your defaults; click the gear again (or any tab) to go back.
+Tabs run across the top. On the right, the **?** button opens this page and the gear opens [Settings](#settings), where you pick the theme and set your defaults; click the gear again (or any tab) to go back.
 
 Every preview works the same way:
 
@@ -395,7 +395,7 @@ Click the **gear** at the top right. Pick a section on the left; every change ap
   1. **Install:** pick an **Install folder** (empty uses `Documents\maya\scripts` for Maya and the add-ons folder of your newest Blender), then press **Install for Maya** or **Install for Blender**.
   2. **Copy the run command:** press **Copy run command** and paste it in Maya's Script Editor (Python tab) or Blender's Python Console. The command includes the install folder when it isn't one the software already searches.
 
-**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel). The tutorial opens from the **Tutorial** button in the header.
+**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel). The tutorial opens from the **?** button in the header.
 
 ---
 

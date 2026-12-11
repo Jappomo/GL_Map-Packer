@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace GLMapPacker;
 
-// Header button with a gear (settings) or a question mark (tutorial), optionally followed by a label;
+// Header button with a gear (settings) or a question mark (tutorial);
 // filled with the accent while its page is open.
 public class GearButton : Control, IThemeable
 {
@@ -19,28 +19,7 @@ public class GearButton : Control, IThemeable
 
 	private bool active;
 
-	private string label = "";
-
 	public GlyphKind Glyph { get; set; }
-
-	public string Label
-	{
-		get
-		{
-			return label;
-		}
-		set
-		{
-			label = value ?? "";
-			int w = Ui.S(38);
-			if (label.Length > 0)
-			{
-				w += TextRenderer.MeasureText(label, Ui.Strong).Width + Ui.S(6);
-			}
-			base.Width = w;
-			Invalidate();
-		}
-	}
 
 	public bool Active
 	{
@@ -96,16 +75,12 @@ public class GearButton : Control, IThemeable
 			GfxUtil.DrawRounded(g, r, radius, p.Border);
 		}
 		Color ink = active ? p.AccentText : Theme.Mix(p.TextMuted, p.Text, hover.Value);
-		if (label.Length > 0)
-		{
-			TextRenderer.DrawText(g, label, Ui.Strong, new Rectangle(Ui.S(34), 0, base.Width - Ui.S(34), base.Height), ink, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-		}
 		if (Glyph == GlyphKind.Help)
 		{
-			DrawHelp(g, ink, Ui.S(19), base.Height / 2f);
+			DrawHelp(g, ink, base.Width / 2f, base.Height / 2f);
 			return;
 		}
-		float cx = label.Length > 0 ? Ui.S(19) : base.Width / 2f;
+		float cx = base.Width / 2f;
 		float cy = base.Height / 2f;
 		float outer = Ui.S(9.5f);
 		float inner = Ui.S(7f);
