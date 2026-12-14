@@ -372,9 +372,9 @@ Collect a material's textures and send them to Maya or Blender as a ready-made m
 
 **In GL Map Packer:**
 
-1. Drop textures onto the rows: **Albedo**, **Roughness**, **Metallic** and **Normal**. Tick **Show optional maps** for **AO**, **Opacity** and **Emission**. The **×** clears a row.
+1. Drop textures onto the rows: **Albedo**, **Roughness**, **Metallic**, **Normal**, **Ambient Occlusion**, **Opacity** and **Emission**. All rows are always shown; leave the ones you don't need empty. With **Software** set to Blender, an **ORM** row appears in its own section below them for an already packed ORM texture (see **Packed ORM** below). The **×** clears a row.
 
-   Or drop several files at once, on the **Texture maps** card or on any row: each file goes to the slot its suffix names, using the suffixes in **Settings > Naming** (for example `_BaseColor`, `_Roughness`, `_N`, `_AO`). Files that match no slot, such as an `_ORM` or `_Height` map, and a second file for a slot already filled by the same drop are left out and listed in a message. Rows that no file matched keep what they had, and **Show optional maps** turns on when AO, Opacity or Emission was filled. A single file dropped on a row always goes into that row.
+   Or drop several files at once, on the **Texture maps** card or on any row: each file goes to the slot its suffix names, using the suffixes in **Settings > Naming** (for example `_BaseColor`, `_Roughness`, `_N`, `_AO`). Files that match no slot, such as a `_Height` map (or an `_ORM` map when Software is Maya), and a second file for a slot already filled by the same drop are left out and listed in a message. Rows that no file matched keep what they had. A single file dropped on a row always goes into that row.
 2. Pick the **Software**: **Maya** or **Blender**.
 3. Pick a **Shader type**. For Maya: **OpenPBR** (`openPBRSurface`) or **USD** (`usdPreviewSurface`). For Blender it is always **Principled BSDF**.
 4. The **Material name** is worked out from the file names. For example, `T_rock_albedo.png` gives `M_rock`.
@@ -403,6 +403,8 @@ This creates the shader, its shading group and the file nodes, with color spaces
 This builds a Principled BSDF material with an Image Texture node per map: Albedo in sRGB, the other maps as Non-Color, the normal map through a Normal Map node, Opacity on Alpha (with hashed blending) and Emission on the emission color. When an AO map is set, it is multiplied into Base Color (untick **Multiply AO into Base Color** to leave it out). Leave the path field empty to read the `%TEMP%` preset, or pick a preset file. If no Blender preset exists, the add-on reads the Maya one. Importing again rebuilds the same material instead of making a copy.
 
 **Import as ORM (Blender only):** tick it under **Shader type** before **Export preset**. The app packs AO into red, Roughness into green and Metallic into blue, and saves the result as `T_<name>_ORM.png` next to the roughness map (the prefix and `_ORM` suffix come from **Settings > Naming**). A missing map is filled like the Batch pack step: AO and Roughness white, Metallic black. The PNG is 16-bit when any input is. The preset then sends this one texture instead of the three maps, and the add-on splits it with a **Separate Color** node: green to Roughness, blue to Metallic, and red multiplied into Base Color as AO. If the file already exists, the app asks before replacing it (see **Settings > Files**). The checkbox is remembered between sessions.
+
+**Packed ORM (Blender only):** if you already have an ORM texture (AO in red, Roughness in green, Metallic in blue), drop it on the **ORM** row, or drop it with the other maps and its `_ORM` or `_ARM` suffix sorts it there. While the ORM row holds a file, the preset sends that texture as is: the **AO**, **Roughness** and **Metallic** rows are greyed out and marked *ignored, ORM loaded*, and **Import as ORM** is turned off because there is nothing to pack. Their files stay in the rows, so clearing the ORM row brings them back.
 
 ---
 

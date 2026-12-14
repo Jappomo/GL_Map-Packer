@@ -15,9 +15,9 @@ Preset contract:
       "maps": { "albedo": "...", "roughness": "...", "normal": "...", ... }
     }
 
-With "Import as ORM" in the app, "maps" holds "orm" (AO in red, Roughness in
-green, Metallic in blue) instead of "ao", "roughness" and "metallic". It is
-split with a Separate Color node.
+With "Import as ORM" in the app, or an ORM texture loaded in its ORM slot,
+"maps" holds "orm" (AO in red, Roughness in green, Metallic in blue) instead
+of "ao", "roughness" and "metallic". It is split with a Separate Color node.
 
 If no Blender preset exists, the add-on also reads the Maya preset
 (%TEMP%/maya_bridge/material_preset.json): the maps are the same.

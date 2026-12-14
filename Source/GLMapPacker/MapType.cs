@@ -8,5 +8,7 @@ public enum MapType
 	Normal,
 	AO,
 	Opacity,
-	Emission
+	Emission,
+	// Packed AO (R), Roughness (G), Metallic (B). Blender only; replaces those three slots.
+	ORM
 }

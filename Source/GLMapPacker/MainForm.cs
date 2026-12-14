@@ -127,7 +127,8 @@ public partial class MainForm : Form
 
 	private Label injectorStatus;
 
-	private ThemedCheckBox showOptionalChk;
+	// Blender only: caption above the packed ORM slot.
+	private Label ormSectionCap;
 
 	private List<RenameEngine.Item> currentPlan;
 
@@ -978,16 +979,14 @@ public partial class MainForm : Form
 			slotRows[mapType] = mapSlotRow;
 			injectorMapsCard.Controls.Add(mapSlotRow);
 		}
-		showOptionalChk = new ThemedCheckBox
+		ormSectionCap = new Label
 		{
-			Text = "Show optional maps (AO, Opacity, Emission)",
-			Checked = false
+			Name = "capOrmSection",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Packed ORM (AO in red, Roughness in green, Metallic in blue). When loaded it is sent as is, and the AO, Roughness and Metallic slots are ignored."
 		};
-		showOptionalChk.CheckedChanged += delegate
-		{
-			LayoutInjectorPage();
-		};
-		injectorMapsCard.Controls.Add(showOptionalChk);
+		injectorMapsCard.Controls.Add(ormSectionCap);
 		injectorDropHint = new Label
 		{
 			Name = "capInjectorDrop",
@@ -1019,7 +1018,7 @@ public partial class MainForm : Form
 		shaderCombo.SelectedIndex = 0;
 		ormChk = new ThemedCheckBox
 		{
-			Text = "Import as ORM (packs AO, Roughness, Metallic)",
+			Text = "Import as ORM (pack AO, Rough, Metal)",
 			Checked = Settings.BlenderOrm
 		};
 		ormChk.CheckedChanged += delegate
@@ -1091,17 +1090,27 @@ public partial class MainForm : Form
 		MapType[] array = (MapType[])Enum.GetValues(typeof(MapType));
 		foreach (MapType mapType in array)
 		{
-			MapSlotRow mapSlotRow = slotRows[mapType];
-			if (mapSlotRow.Visible = MaterialPreset.IsCore(mapType) || showOptionalChk.Checked)
+			if (mapType == MapType.ORM)
 			{
-				mapSlotRow.Location = new Point(Pad, y);
-				mapSlotRow.Size = new Size(inner, Ui.S(46));
-				y += Ui.S(50);
+				continue;
 			}
+			MapSlotRow mapSlotRow = slotRows[mapType];
+			mapSlotRow.Location = new Point(Pad, y);
+			mapSlotRow.Size = new Size(inner, Ui.S(46));
+			y += Ui.S(50);
 		}
-		showOptionalChk.Location = new Point(Pad, y + Ui.S(8));
-		showOptionalChk.Width = inner;
-		injectorDropHint.Location = new Point(Pad, showOptionalChk.Bottom + Ui.S(10));
+		// The packed ORM slot sits in its own section under the separate maps (Blender only).
+		MapSlotRow ormRow = slotRows[MapType.ORM];
+		ormSectionCap.Visible = ormRow.Visible = IsBlender;
+		if (IsBlender)
+		{
+			ormSectionCap.Location = new Point(Pad, y + Ui.S(12));
+			ormSectionCap.Size = new Size(inner, Ui.S(34));
+			ormRow.Location = new Point(Pad, ormSectionCap.Bottom + Ui.S(4));
+			ormRow.Size = new Size(inner, Ui.S(46));
+			y = ormRow.Bottom;
+		}
+		injectorDropHint.Location = new Point(Pad, y + Ui.S(14));
 		injectorDropHint.Size = new Size(inner, Ui.S(36));
 		int mx = mapsW + Gap;
 		int mw = Math.Max(side, width - mx);
@@ -1120,7 +1129,7 @@ public partial class MainForm : Form
 		materialNameField.Location = new Point(Pad, my);
 		materialNameField.Width = min;
 		injectorStatus.Location = new Point(Pad, materialNameField.Bottom + Ui.S(10));
-		injectorStatus.Size = new Size(min, Ui.S(54));
+		injectorStatus.Size = new Size(min, Ui.S(72));
 		int by = height - Pad - injectBtn.Height;
 		injectBtn.Location = new Point(Pad, by);
 		injectBtn.Width = min;
@@ -1133,7 +1142,7 @@ public partial class MainForm : Form
 		Dictionary<MapType, string> dictionary = new Dictionary<MapType, string>();
 		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
 		{
-			if (!string.IsNullOrEmpty(slotRow.Value.FilePath))
+			if (!string.IsNullOrEmpty(slotRow.Value.FilePath) && (slotRow.Key != MapType.ORM || IsBlender))
 			{
 				dictionary[slotRow.Key] = slotRow.Value.FilePath;
 			}
@@ -1148,7 +1157,6 @@ public partial class MainForm : Form
 		List<string> assigned = new List<string>();
 		List<string> skipped = new List<string>();
 		HashSet<MapType> filled = new HashSet<MapType>();
-		bool optional = false;
 		foreach (string f in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
 		{
 			MapType? slot = null;
@@ -1163,6 +1171,7 @@ public partial class MainForm : Form
 					AtlasCore.Map.AO => MapType.AO,
 					AtlasCore.Map.Opacity => MapType.Opacity,
 					AtlasCore.Map.Emissive => MapType.Emission,
+					AtlasCore.Map.ORM when IsBlender => MapType.ORM,
 					_ => null,
 				};
 			}
@@ -1174,11 +1183,6 @@ public partial class MainForm : Form
 			filled.Add(slot.Value);
 			slotRows[slot.Value].SetPath(f);
 			assigned.Add(MaterialPreset.Label(slot.Value));
-			optional |= !MaterialPreset.IsCore(slot.Value);
-		}
-		if (optional && !showOptionalChk.Checked)
-		{
-			showOptionalChk.Checked = true;
 		}
 		if (assigned.Count == 0)
 		{
@@ -1201,6 +1205,30 @@ public partial class MainForm : Form
 	private void OnInjectorChanged()
 	{
 		materialNameField.Value = MaterialPreset.DeriveMaterialName(CurrentMaps());
+		UpdateOrmState();
+	}
+
+	private bool OrmLoaded => IsBlender && !string.IsNullOrEmpty(slotRows[MapType.ORM].FilePath);
+
+	// A loaded ORM map replaces AO, Roughness and Metallic: those rows are muted (their files are kept
+	// in case the ORM is cleared) and there is nothing left for Import as ORM to pack.
+	private void UpdateOrmState()
+	{
+		if (slotRows == null || ormChk == null)
+		{
+			return;
+		}
+		bool orm = OrmLoaded;
+		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
+		{
+			slotRow.Value.IgnoredNote = orm && MaterialPreset.IsOrmInput(slotRow.Key) ? "ignored, ORM loaded" : null;
+		}
+		ormChk.Enabled = !orm;
+		if (injectorStatus != null)
+		{
+			injectorStatus.ForeColor = Theme.Current.TextMuted;
+			injectorStatus.Text = InjectorHint();
+		}
 	}
 
 	private void ClearInjector()
@@ -1217,7 +1245,7 @@ public partial class MainForm : Form
 	{
 		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
 		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
-		string orm = IsBlender && ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
+		string orm = slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : IsBlender && ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
 		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + "." + orm;
 	}
 
@@ -1234,8 +1262,7 @@ public partial class MainForm : Form
 		}
 		shaderCombo.SelectedIndex = 0;
 		shaderCombo.Enabled = shaderCombo.Items.Count > 1;
-		injectorStatus.ForeColor = Theme.Current.TextMuted;
-		injectorStatus.Text = InjectorHint();
+		UpdateOrmState();
 		LayoutInjectorPage();
 	}
 
@@ -1252,7 +1279,12 @@ public partial class MainForm : Form
 		string text = MaterialPreset.DeriveMaterialName(dictionary);
 		string message = text + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 		string ormPath = null;
-		if (IsBlender && ormChk.Checked)
+		if (OrmLoaded)
+		{
+			// A packed ORM was loaded: send it and drop the separate AO, Roughness and Metallic maps.
+			dictionary = MaterialPreset.WithoutOrmInputs(dictionary);
+		}
+		else if (IsBlender && ormChk.Checked)
 		{
 			if (MaterialPreset.HasOrmInputs(dictionary))
 			{

@@ -48,6 +48,7 @@ public static class MaterialPreset
 			MapType.Normal => Settings.MapKind.Normal,
 			MapType.AO => Settings.MapKind.AO,
 			MapType.Opacity => Settings.MapKind.Opacity,
+			MapType.ORM => Settings.MapKind.ORM,
 			_ => Settings.MapKind.Emission,
 		};
 	}
@@ -63,6 +64,7 @@ public static class MaterialPreset
 			MapType.AO => "ao", 
 			MapType.Opacity => "opacity", 
 			MapType.Emission => "emission", 
+			MapType.ORM => "orm", 
 			_ => t.ToString().ToLowerInvariant(), 
 		};
 	}
@@ -74,6 +76,12 @@ public static class MaterialPreset
 			return "Ambient Occlusion";
 		}
 		return t.ToString();
+	}
+
+	// The slots a packed ORM texture replaces.
+	public static bool IsOrmInput(MapType t)
+	{
+		return t == MapType.AO || t == MapType.Roughness || t == MapType.Metallic;
 	}
 
 	public static bool IsCore(MapType t)
@@ -192,8 +200,8 @@ public static class MaterialPreset
 				list.Add(new KeyValuePair<string, string>(Key(mapType), ForwardSlashes(value)));
 			}
 		}
-		// Packed AO / Roughness / Metallic (Blender, Import as ORM).
-		if (!string.IsNullOrEmpty(ormPath))
+		// Packed AO / Roughness / Metallic (Blender, Import as ORM). A loaded ORM map is already in the list.
+		if (!string.IsNullOrEmpty(ormPath) && !list.Any(kv => kv.Key == "orm"))
 		{
 			list.Add(new KeyValuePair<string, string>("orm", ForwardSlashes(ormPath)));
 		}
@@ -282,13 +290,13 @@ public static class MaterialPreset
 		PngIO.Write(target, orm, sixteen);
 	}
 
-	// The maps the Blender preset sends when ORM is on: the packed texture replaces AO, Roughness and Metallic.
+	// The maps the Blender preset sends when an ORM is used: it replaces AO, Roughness and Metallic.
 	public static Dictionary<MapType, string> WithoutOrmInputs(IDictionary<MapType, string> maps)
 	{
 		Dictionary<MapType, string> rest = new Dictionary<MapType, string>();
 		foreach (KeyValuePair<MapType, string> kv in maps)
 		{
-			if (kv.Key != MapType.AO && kv.Key != MapType.Roughness && kv.Key != MapType.Metallic)
+			if (!IsOrmInput(kv.Key))
 			{
 				rest[kv.Key] = kv.Value;
 			}
