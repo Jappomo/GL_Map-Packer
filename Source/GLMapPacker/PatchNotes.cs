@@ -31,8 +31,9 @@ public static class PatchNotes
 			Tags = new string[1] { "AI Edited" },
 			Date = "December 2026",
 			Title = "Batch, Blender and Settings",
-			Notes = new string[13]
+			Notes = new string[14]
 			{
+				"New Map Packer logo and app icon; the full logo is in Settings > About.",
 				"Convert: Base Color to Luminance (Rec. 709, 601, 2020, average or CIE L*), Base Color to Normal with DeepBump AI, and Normal to AO.",
 				"Utility: Edit size tools (tiling, resize, AI or filter upscale, fill alpha in 5% steps).",
 				"Settings page behind the gear: six themes (Original Light, Original Dark, Paper, Mint, Midnight, Graphite) or Follow Windows, interface size, reduce motion.",

@@ -17,6 +17,7 @@
     <!-- The importers, so Settings > Injector can install them. -->
     <EmbeddedResource Include="..\Injector.py" LogicalName="GLMapPacker.Injector.py" Link="Injector.py" />
     <EmbeddedResource Include="..\Injector_Blender.py" LogicalName="GLMapPacker.Injector_Blender.py" Link="Injector_Blender.py" />
+    <EmbeddedResource Include="GLMapPacker\Logo.png" LogicalName="GLMapPacker.Logo.png" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />

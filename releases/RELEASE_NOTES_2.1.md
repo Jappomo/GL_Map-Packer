@@ -5,6 +5,7 @@ Requires Windows 10 or 11 with .NET Framework 4.8.
 
 ## New
 
+- **New logo and icon**: a new Map Packer app icon (exe, window and taskbar), and the full Map Packer logo at the top of **Settings > About**, drawn in the theme's text color. The source SVGs are in `docs/brand`.
 - **Convert** gains three modes: **Base Color → Luminance** (Rec. 709 / sRGB, Rec. 601, Rec. 2020, average or CIE L*, in linear light or on sRGB values, with auto levels and invert); **Base Color → Normal (DeepBump AI)**, which predicts a normal map from a color image with tile overlap, strength and OpenGL/DirectX settings; and **Normal → Ambient Occlusion**, which integrates the normal map and runs the HBAO settings on it.
 - **Utility > Edit size**: **Tiling** (1 to 8 across and down, keep original size, offset by half to check seams), **Resize** (longest-side presets or exact size, keep aspect ratio, Smooth, Lanczos or Nearest), **Upscale** ×2 or ×4 (DeepBump AI, Lanczos or Smooth) and **Fill alpha** (0 to 1 in 5% steps). The flips and invert move under **Adjust**.
 - **AI tools**: DeepBump by Hugo Tini (GPL-3.0) runs on the CPU through ONNX Runtime (MIT, `onnxruntime.dll` in the zip). Its models (27 MB for normals, 17 MB for upscaling) are downloaded once from the DeepBump repository, after you confirm, and checked against a fixed SHA-256.

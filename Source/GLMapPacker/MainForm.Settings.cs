@@ -689,15 +689,16 @@ public partial class MainForm
 	private void BuildAboutSection()
 	{
 		BeginSection();
+		StRow(4, new LogoView());
 		Label name = new Label
 		{
 			Name = "stHeading",
 			AutoSize = false,
 			Text = "GL Map Packer " + AppVersion,
-			Font = Ui.Font(14f, semibold: true),
-			Height = Ui.S(32)
+			Font = Ui.Font(12f, semibold: true),
+			Height = Ui.S(28)
 		};
-		StRow(0, name);
+		StRow(14, name);
 		StRow(10, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
 		StRow(4, StText("The tool is free to use for commercial and non-commercial products.", Ui.Body));
 		StHint("AI tools use DeepBump by Hugo Tini (GPL-3.0, models downloaded on request) and ONNX Runtime by Microsoft (MIT).", 8);
