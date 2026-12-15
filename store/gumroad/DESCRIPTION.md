@@ -6,7 +6,7 @@ Images in this folder, in upload order:
 |---|---|
 | `00_thumbnail.png` | Thumbnail (square, 1200 × 1200) |
 | `01_hero.jpg` | First cover image (2560 × 1440, 16:9) |
-| `02_overview.jpg` to `09_utility.jpg` | More cover images, in this order |
+| `02_overview.jpg` to `10_utility.jpg` | More cover images, in this order |
 
 Price: set it to **$0+** so it is free, and people can still choose to tip.
 
@@ -14,7 +14,7 @@ Price: set it to **$0+** so it is free, and people can still choose to tip.
 
 ## Name
 
-GL Map Packer: free PBR texture toolbox
+GL Map Packer 2.0: free PBR texture toolbox
 
 ## Summary (one line)
 
@@ -22,13 +22,13 @@ Pack, convert, validate and batch-process PBR texture maps, then send the materi
 
 ## Description
 
-**GL Map Packer** is a free Windows toolbox for game and 3D artists who work with PBR textures. Nine tools in one small app, no install needed.
+**GL Map Packer** is a free Windows toolbox for game and 3D artists who work with PBR textures. 9 tools, one software to rule them all. No install needed.
 
 **Pack & Unpack**
 Combine AO, Roughness, Metallic or any grayscale map into the R, G, B and A channels of one texture, with presets for Unreal ORM, Unity HDRP mask and glTF. Split any texture back into its channels.
 
 **Convert**
-- Base Color → Normal with DeepBump AI
+- Base Color → Normal with DeepBump AI*
 - Normal → Height, Height → Normal, Height → Ambient Occlusion
 - Base Color → Luminance, Normal → Ambient Occlusion
 - Float32 processing with 16-bit PNG output
@@ -43,13 +43,16 @@ Build a stack of steps (pack, unpack, flip green, resize, convert, PBR fix, rena
 Pack several materials into one atlas per map type (Albedo, Normal, packed ORM) with padding and a UV layout file.
 
 **Utility & Renamer**
-Tiling, resize, AI upscale ×2 or ×4, fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
+Tiling, resize, AI upscale* ×2 or ×4, fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
 
 **Injector for Maya and Blender**
 Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In Blender you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
 
+**Your pipeline, your rules**
+Set your texture and material prefixes and the suffix list for every map type once: Batch, Atlas, Convert and the Injector all follow them. Tune the Validator's ranges (albedo sRGB, metal reflectance, roughness) and save Batch stacks as reusable presets.
+
 **Also**
-Six themes, interface sizes from 75% to 200%, your own naming suffixes and prefixes, and a full illustrated tutorial.
+Six themes, interface sizes from 75% to 200%, and a full illustrated tutorial.
 
 ## What's included
 
@@ -64,4 +67,4 @@ Windows 10 or 11 with .NET Framework 4.8 (included with current Windows 10 and 1
 
 ## Credits
 
-The AI features use DeepBump by Hugo Tini (GPL-3.0) and ONNX Runtime by Microsoft (MIT).
+\* DeepBump is a separate open-source project by Hugo Tini (GPL-3.0), used as a plug-in. Its AI models download from https://github.com/HugoTini/DeepBump on first use. The AI tools run on ONNX Runtime by Microsoft (MIT).
