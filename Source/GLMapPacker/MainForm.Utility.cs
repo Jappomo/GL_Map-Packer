@@ -413,7 +413,7 @@ public partial class MainForm
 			return;
 		}
 		int method = utilMethodCombo.SelectedIndex;
-		bool runtime = OnnxRuntime.IsAvailable;
+		bool runtime = DeepBump.PluginAvailable;
 		bool model = DeepBump.IsInstalled(DeepBump.Model.Upscale);
 		if (method != 0)
 		{
@@ -421,11 +421,11 @@ public partial class MainForm
 		}
 		else if (!runtime)
 		{
-			utilAiStatus.Text = "onnxruntime.dll is missing. It comes in the release zip, next to GLMapPacker.exe.";
+			utilAiStatus.Text = "The DeepBump plug-in isn't installed. It ships in the DeepBump folder of the release zip (a separate GPL-3.0 program), next to GLMapPacker.exe.";
 		}
 		else if (!model)
 		{
-			utilAiStatus.Text = "Needs the DeepBump upscale model (" + DeepBump.SizeText(DeepBump.Model.Upscale) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
+			utilAiStatus.Text = "The DeepBump plug-in needs its upscale model (" + DeepBump.SizeText(DeepBump.Model.Upscale) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
 		}
 		else
 		{
@@ -597,9 +597,9 @@ public partial class MainForm
 			int oh = utilImage.Height * factor;
 			if (method == 0)
 			{
-				if (!OnnxRuntime.IsAvailable)
+				if (!DeepBump.PluginAvailable)
 				{
-					Notifier.Warning("onnxruntime.dll is missing. Put it next to GLMapPacker.exe (it's in the release zip).");
+					Notifier.Warning("The DeepBump plug-in isn't installed. Put the DeepBump folder from the release zip next to GLMapPacker.exe.");
 					return;
 				}
 				if (!await DownloadAiModel(DeepBump.Model.Upscale, utilProgress))

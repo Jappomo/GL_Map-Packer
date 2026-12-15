@@ -1032,15 +1032,15 @@ public partial class MainForm
 		{
 			return;
 		}
-		bool runtime = OnnxRuntime.IsAvailable;
+		bool runtime = DeepBump.PluginAvailable;
 		bool model = DeepBump.IsInstalled(DeepBump.Model.Normals);
 		if (!runtime)
 		{
-			cvAiStatus.Text = "onnxruntime.dll is missing. It comes in the release zip, next to GLMapPacker.exe.";
+			cvAiStatus.Text = "The DeepBump plug-in isn't installed. It ships in the DeepBump folder of the release zip (a separate GPL-3.0 program), next to GLMapPacker.exe.";
 		}
 		else if (!model)
 		{
-			cvAiStatus.Text = "Needs the DeepBump model (" + DeepBump.SizeText(DeepBump.Model.Normals) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
+			cvAiStatus.Text = "The DeepBump plug-in needs its model (" + DeepBump.SizeText(DeepBump.Model.Normals) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
 		}
 		else
 		{
@@ -1052,7 +1052,7 @@ public partial class MainForm
 
 	private static bool AiReady(DeepBump.Model m)
 	{
-		return OnnxRuntime.IsAvailable && DeepBump.IsInstalled(m);
+		return DeepBump.PluginAvailable && DeepBump.IsInstalled(m);
 	}
 
 	// Asks first (size, licence, source), then downloads with progress. Returns true once installed.
@@ -1066,7 +1066,7 @@ public partial class MainForm
 		{
 			return false;
 		}
-		string text = "Download the DeepBump " + (m == DeepBump.Model.Normals ? "normal map" : "upscale") + " model (" + DeepBump.SizeText(m) + ") from github.com/HugoTini/DeepBump?\n\nDeepBump is by Hugo Tini, released under the GPL-3.0 licence. It is saved to:\n" + DeepBump.Folder;
+		string text = "Download the DeepBump " + (m == DeepBump.Model.Normals ? "normal map" : "upscale") + " model (" + DeepBump.SizeText(m) + ") from github.com/HugoTini/DeepBump?\n\nDeepBump is by Hugo Tini, released under the GPL-3.0 licence, and runs in the separate DeepBump plug-in. It is saved to:\n" + DeepBump.Folder;
 		if (MessageBox.Show(this, text, "DeepBump model", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
 		{
 			return false;

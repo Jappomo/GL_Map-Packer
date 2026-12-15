@@ -46,16 +46,15 @@ Also:
 
 ### Download
 
-**[⬇ GLMapPacker-2.1.zip](releases/GLMapPacker-2.1.zip?raw=true)** (about 5 MB) contains:
+**[⬇ GLMapPacker-2.0.zip](releases/GLMapPacker-2.0.zip?raw=true)** (about 5 MB) contains:
 
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab
 - `Injector_Blender.py`: the Blender add-on for the Injector tab
-- `onnxruntime.dll`: Microsoft's ONNX Runtime (MIT), which runs the AI tools; keep it next to the exe
-- `licenses/`: the ONNX Runtime licence and third-party notices
+- `DeepBump/`: the optional DeepBump plug-in for the AI tools (see below); keep the folder next to the exe
 - `README.txt`: quick start
 
-Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. The AI tools (Base Color → Normal and AI Upscale) use [DeepBump](https://github.com/HugoTini/DeepBump) by Hugo Tini, released under GPL-3.0; its models (27 MB and 17 MB) aren't bundled and are downloaded once, after you confirm, the first time you use them. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
+Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. The AI tools (Base Color → Normal and AI Upscale) run through the **DeepBump plug-in**, a separate program in the `DeepBump` folder that uses [DeepBump](https://github.com/HugoTini/DeepBump) by Hugo Tini. The plug-in is released under GPL-3.0 and ships with its full source code and licence; GL Map Packer only starts it as a command-line process and exchanges images with it through temporary files (see [`Plugins/DeepBump`](Plugins/DeepBump)). Its models (27 MB and 17 MB) aren't bundled and are downloaded once, after you confirm, the first time you use them. Everything else works without the plug-in. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
 
@@ -72,7 +71,7 @@ The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET
    ```
 
 3. The program is written to `Source/bin/Release/GLMapPacker.exe`.
-4. For the AI tools, put `onnxruntime.dll` (x64, from the release zip or [ONNX Runtime's releases](https://github.com/microsoft/onnxruntime/releases), version 1.20 or newer) next to the exe.
+4. For the AI tools, `build.bat` also builds the DeepBump plug-in from [`Plugins/DeepBump`](Plugins/DeepBump) into `Source/bin/Release/DeepBump`. Put `onnxruntime.dll` (x64, from the release zip or [ONNX Runtime's releases](https://github.com/microsoft/onnxruntime/releases), version 1.20 or newer) in that folder.
 
 ### Project layout
 
@@ -90,8 +89,7 @@ Source/
     BatchCore.cs         batch steps, planning by file name, and the safe run (temp files, RAW, Recycle Bin)
     ConvertCore.cs       Normal→Height (FFT / island / mesh), Height→Normal (Sobel), Height→AO (HBAO),
                          Base Color→Luminance, Base Color→Normal, Normal→AO
-    DeepBump.cs          DeepBump model download and tiled inference (normals, upscale)
-    OnnxRuntime.cs       minimal binding to the ONNX Runtime C API
+    DeepBump.cs          client that runs the DeepBump plug-in as a separate process
     EditSize.cs          tiling, resize filters (Lanczos, nearest) and fill alpha
     HeightSolver.cs      coarse-to-fine least-squares height solve for islands and UV seams
     UvMesh.cs            OBJ reader, UV islands, seams and texel rasterising
@@ -107,6 +105,9 @@ Source/
 docs/
   TUTORIAL.md            step-by-step guide
   images/                screenshots
+Plugins/
+  DeepBump/              the DeepBump plug-in (GPL-3.0, separate program): GLMapPacker.DeepBump.exe
+    src/                 CLI, tiled inference, model download, ONNX Runtime binding
 ```
 
 ## Notes

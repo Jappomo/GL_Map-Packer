@@ -57,7 +57,7 @@ Six themes, interface sizes from 75% to 200%, and a full illustrated tutorial.
 ## What's included
 
 - `GLMapPacker.exe` (no install, just unzip and run)
-- `onnxruntime.dll` for the AI tools
+- `DeepBump/`: the optional DeepBump AI plug-in, with its GPL-3.0 source
 - `Injector.py` (Maya) and `Injector_Blender.py` (Blender add-on)
 - Quick start guide and licenses
 
@@ -67,4 +67,4 @@ Windows 10 or 11 with .NET Framework 4.8 (included with current Windows 10 and 1
 
 ## Credits
 
-\* DeepBump is a separate open-source project by Hugo Tini (GPL-3.0), used as a plug-in. Its AI models download from https://github.com/HugoTini/DeepBump on first use. The AI tools run on ONNX Runtime by Microsoft (MIT).
+\* DeepBump is a separate open-source project by Hugo Tini (GPL-3.0), shipped as a separate plug-in with its source code. Its AI models download from https://github.com/HugoTini/DeepBump on first use. The AI tools run on ONNX Runtime by Microsoft (MIT).

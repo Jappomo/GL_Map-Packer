@@ -1,9 +1,11 @@
+// GL Map Packer DeepBump plug-in. Copyright (C) 2026 Giacomo Liberio. GPL-3.0-or-later, see LICENSE.txt.
+
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 
-namespace GLMapPacker;
+namespace GLMapPacker.DeepBumpPlugin;
 
 // Minimal binding to the ONNX Runtime C API (onnxruntime.dll, MIT licence), enough to run a model with
 // one float input and one float output on the CPU. The C API is a table of function pointers; the
@@ -94,7 +96,7 @@ public static class OnnxRuntime
 
 	private static bool IsWindows => Environment.OSVersion.Platform == PlatformID.Win32NT;
 
-	// Where onnxruntime.dll is looked for: next to the exe (it ships in the zip), then the AI folder.
+	// Where onnxruntime.dll is looked for: next to the plug-in exe, then the models folder.
 	public static string FindLibrary()
 	{
 		if (!IsWindows)
@@ -140,7 +142,7 @@ public static class OnnxRuntime
 		string lib = FindLibrary();
 		if (lib == null)
 		{
-			throw new FileNotFoundException("onnxruntime.dll is missing. It ships next to GLMapPacker.exe in the release zip; copy it back there.");
+			throw new FileNotFoundException("onnxruntime.dll is missing. It ships next to GLMapPacker.DeepBump.exe in the DeepBump folder; copy it back there.");
 		}
 		if (IntPtr.Size != 8)
 		{

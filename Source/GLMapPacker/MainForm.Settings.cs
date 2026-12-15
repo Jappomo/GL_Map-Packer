@@ -109,7 +109,7 @@ public partial class MainForm
 		// Hint labels wrap: their height is measured at layout time.
 		public bool Wrap;
 
-		// Takes the rest of the section's height (the patch notes).
+		// Takes the rest of the section's height.
 		public bool Fill;
 	}
 
@@ -701,7 +701,7 @@ public partial class MainForm
 		StRow(14, name);
 		StRow(10, StText("Tool developed and maintained by Giacomo Liberio", Ui.Strong));
 		StRow(4, StText("The tool is free to use for commercial and non-commercial products.", Ui.Body));
-		StHint("AI tools use DeepBump by Hugo Tini (GPL-3.0, models downloaded on request) and ONNX Runtime by Microsoft (MIT).", 8);
+		StHint("AI tools run through the optional DeepBump plug-in, a separate program in the DeepBump folder (GPL-3.0, source included). It uses DeepBump by Hugo Tini (GPL-3.0, models downloaded on request) and ONNX Runtime by Microsoft (MIT).", 8);
 		StHint("Settings are saved in " + Settings.FilePath + ".", 16);
 		FlatButton folder = StButton("Open settings folder");
 		folder.Click += delegate
@@ -722,16 +722,6 @@ public partial class MainForm
 			}
 		};
 		StRow(18, folder, reset, null);
-		StHeading("Patch notes", 22);
-		PatchNotesView notes = new PatchNotesView();
-		stBuilding.Controls.Add(notes);
-		stRows[stBuilding].Add(new SettingsRow
-		{
-			Cells = new Control[1] { notes },
-			Weights = new float[1] { 1f },
-			GapBefore = Ui.S(8),
-			Fill = true
-		});
 	}
 
 	// ---------------------------------------------------------------- state

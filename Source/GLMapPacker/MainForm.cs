@@ -12,7 +12,7 @@ namespace GLMapPacker;
 
 public partial class MainForm : Form
 {
-	private const string AppVersion = "2.1";
+	private const string AppVersion = "2.0";
 
 	private Panel header;
 

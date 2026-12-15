@@ -178,7 +178,7 @@ Predicts a normal map from a color image with [DeepBump](https://github.com/Hugo
 
 ![Base Color to Normal with DeepBump](images/convert-color-to-normal.png)
 
-**First use:** press **Download model (27 MB)** in the settings on the left. The app asks before downloading, fetches `deepbump256.onnx` once from the DeepBump repository on GitHub, checks it, and keeps it in `%APPDATA%\GLMapPacker\DeepBump`. DeepBump is released under the GPL-3.0 licence, so the model isn't bundled with the app. It runs on the CPU through ONNX Runtime (`onnxruntime.dll`, included in the zip next to the exe).
+**First use:** press **Download model (27 MB)** in the settings on the left. The app asks before downloading, fetches `deepbump256.onnx` once from the DeepBump repository on GitHub, checks it, and keeps it in `%APPDATA%\GLMapPacker\DeepBump`. DeepBump runs in the **DeepBump plug-in**, a separate GPL-3.0 program in the `DeepBump` folder next to the exe (its source code is included there). It runs on the CPU through ONNX Runtime (`onnxruntime.dll`, in the same folder). If the folder is missing, the AI modes say so and every other mode keeps working.
 
 | Setting | What it does |
 |---|---|
@@ -296,7 +296,7 @@ To start over, load the file again.
 
 - **Tiling**: repeats the texture **Tiles across** × **Tiles down** times (1 to 8 each). **Keep original size** scales the tiled result back to the original size. **Offset by half** shifts the image by half its width and height, so the texture's edges meet in the middle: a quick way to check that it tiles without seams.
 - **Resize**: pick a **Longest side** preset (256 to 8192 px) or type a **Width** and **Height**. **Keep aspect ratio** makes the other side follow. **Filter**: **Smooth** (soft, no ringing), **Sharp (Lanczos)** (crisp edges) or **Nearest** (pixel art, ID maps and masks, no new colors).
-- **Upscale**: enlarges ×2 or ×4. **Method**: **AI (DeepBump)** adds detail while enlarging and works best on color maps, for images up to 2048 px (512 to 2048 px takes about 11 seconds on a 4-core processor); it needs the DeepBump upscale model (17 MB), downloaded once on first use like the normal map model in Convert. **Sharp (Lanczos)** and **Smooth** are plain filters that work offline on any image.
+- **Upscale**: enlarges ×2 or ×4. **Method**: **AI (DeepBump)** adds detail while enlarging and works best on color maps, for images up to 2048 px (512 to 2048 px takes about 11 seconds on a 4-core processor); it needs the DeepBump plug-in and its upscale model (17 MB), downloaded once on first use like the normal map model in Convert. **Sharp (Lanczos)** and **Smooth** are plain filters that work offline on any image.
 - **Fill alpha**: sets the alpha channel of every pixel to the **Alpha** value, from 0 (fully transparent) to 1 (fully opaque) in steps of 5%. Save as PNG, TGA or TIFF to keep the alpha.
 
 The size tools go up to 8192 px.
@@ -452,7 +452,7 @@ Click the **gear** at the top right. Pick a section on the left; every change ap
   1. **Install:** pick an **Install folder** (empty uses `Documents\maya\scripts` for Maya and the add-ons folder of your newest Blender), then press **Install for Maya** or **Install for Blender**.
   2. **Copy the run command:** press **Copy run command** and paste it in Maya's Script Editor (Python tab) or Blender's Python Console. The command includes the install folder when it isn't one the software already searches.
 
-**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens the settings folder, has **Reset all settings**, and lists the **Patch notes** for every version from 0.1 to today (scroll with the mouse wheel). The tutorial opens from the **?** button in the header.
+**About** shows the version and credits (developed and maintained by Giacomo Liberio; free to use for commercial and non-commercial products), opens the settings folder, has **Reset all settings**, and credits the optional DeepBump plug-in. The tutorial opens from the **?** button in the header.
 
 ---
 
