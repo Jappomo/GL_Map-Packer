@@ -175,6 +175,12 @@ public partial class MainForm
 			pvBoxes[slot] = box;
 			pvMapsCard.Controls.Add(box);
 		}
+		// Fit the captions ("Roughness" at 150% does not fit the default width) and keep the rows aligned.
+		int capW = pvBoxes.Values.Max(b => TextRenderer.MeasureText(b.Caption, Ui.Label).Width) + Ui.S(18);
+		foreach (FileDropBox b in pvBoxes.Values)
+		{
+			b.CaptionWidth = Math.Max(b.CaptionWidth, capW);
+		}
 		pvLegend = new IssueLegend();
 		pvAutoBtn = new FlatButton
 		{

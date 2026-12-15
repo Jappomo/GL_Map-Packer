@@ -164,7 +164,7 @@ public class FileDropBox : Control, IThemeable
 		int left = pad;
 		if (!string.IsNullOrEmpty(Caption))
 		{
-			TextRenderer.DrawText(g, Caption, Ui.Label, new Rectangle(pad, 0, CaptionWidth - pad, base.Height), set ? current.Text : current.TextMuted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+			TextRenderer.DrawText(g, Caption, Ui.Label, new Rectangle(pad, 0, CaptionWidth - pad, base.Height), set ? current.Text : current.TextMuted, TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
 			left = CaptionWidth;
 		}
 		Rectangle text = new Rectangle(left, 0, base.Width - left - pad - (set ? clearBtn.Width + Ui.S(6) : 0), base.Height);
