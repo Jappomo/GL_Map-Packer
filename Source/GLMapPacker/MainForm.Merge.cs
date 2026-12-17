@@ -275,7 +275,7 @@ public partial class MainForm
 		{
 			int id = i;
 			ModelMesh.Material mat = mgModel.Materials[i];
-			Panel row = new Panel { Tag = id };
+			MergeMatRow row = new MergeMatRow { Tag = id, Tint = MergeTint(id), Selected = id == mgSelected };
 			ThemedCheckBox chk = new ThemedCheckBox { Checked = mgChecked[i], Text = "" };
 			chk.CheckedChanged += delegate
 			{
@@ -285,12 +285,16 @@ public partial class MainForm
 			Label name = new Label
 			{
 				AutoSize = false,
+				BackColor = Color.Transparent,
 				Font = id == mgSelected ? Ui.Strong : Ui.Body,
-				Text = mat.Name + "   (" + mat.Maps.Count + "/6 maps)",
+				Text = MergeRowText(mat),
 				Cursor = Cursors.Hand,
-				ForeColor = MergeTint(id)
+				ForeColor = Theme.Current.Text,
+				TextAlign = ContentAlignment.MiddleLeft
 			};
 			name.Click += delegate { SelectMergeMaterial(id); };
+			row.Cursor = Cursors.Hand;
+			row.Click += delegate { SelectMergeMaterial(id); };
 			row.Controls.Add(chk);
 			row.Controls.Add(name);
 			mgListPanel.Controls.Add(row);
@@ -306,19 +310,20 @@ public partial class MainForm
 		}
 		int rw = mgListPanel.ClientSize.Width - Ui.S(4);
 		int y = 0;
-		int rh = Ui.S(30);
+		int rh = Ui.S(36);
 		foreach (Control row in mgListPanel.Controls)
 		{
 			row.Location = new Point(0, y);
 			row.Size = new Size(rw, rh);
 			if (row.Controls.Count == 2)
 			{
-				row.Controls[0].Location = new Point(Ui.S(2), Ui.S(4));
+				row.Controls[0].Location = new Point(Ui.S(10), (rh - Ui.S(22)) / 2);
 				row.Controls[0].Size = new Size(Ui.S(22), Ui.S(22));
-				row.Controls[1].Location = new Point(Ui.S(30), 0);
-				row.Controls[1].Size = new Size(rw - Ui.S(34), rh);
+				// leaves room for the tint swatch the row paints at x = Ui.S(40)
+				row.Controls[1].Location = new Point(Ui.S(60), 0);
+				row.Controls[1].Size = new Size(rw - Ui.S(68), rh);
 			}
-			y += rh + Ui.S(2);
+			y += rh + Ui.S(4);
 		}
 	}
 
@@ -327,13 +332,20 @@ public partial class MainForm
 		mgSelected = id;
 		foreach (Control row in mgListPanel.Controls)
 		{
-			if (row.Tag is int rid && row.Controls.Count == 2 && row.Controls[1] is Label lbl)
+			if (row is MergeMatRow mr && mr.Tag is int rid)
 			{
-				lbl.Font = rid == id ? Ui.Strong : Ui.Body;
+				mr.Selected = rid == id;
+				if (mr.Controls.Count == 2 && mr.Controls[1] is Label lbl)
+				{
+					lbl.Font = rid == id ? Ui.Strong : Ui.Body;
+				}
+				mr.Invalidate();
 			}
 		}
 		ShowMergeSlots();
 	}
+
+	private static string MergeRowText(ModelMesh.Material mat) => mat.Name + "   (" + mat.Maps.Count + "/6 maps)";
 
 	private void ShowMergeSlots()
 	{
@@ -372,8 +384,37 @@ public partial class MainForm
 		{
 			if (row.Tag is int rid && rid == mgSelected && row.Controls.Count == 2 && row.Controls[1] is Label lbl)
 			{
-				lbl.Text = mat.Name + "   (" + mat.Maps.Count + "/6 maps)";
+				lbl.Text = MergeRowText(mat);
 			}
+		}
+	}
+
+	// A material row that paints the app's selected-row look (accent-tinted fill + accent border) and a
+	// small swatch of the material's tint, so "which material am I editing" reads at a glance.
+	private sealed class MergeMatRow : Panel
+	{
+		public bool Selected;
+		public Color Tint = Color.Gray;
+
+		public MergeMatRow()
+		{
+			SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+			BackColor = Color.Transparent;
+		}
+
+		protected override void OnPaint(PaintEventArgs e)
+		{
+			Palette p = Theme.Current;
+			Graphics g = e.Graphics;
+			g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+			Rectangle row = new Rectangle(0, 0, Width - 1, Height - 1);
+			Color fill = Selected ? Theme.Mix(p.SurfaceAlt, p.Accent, 0.16) : p.SurfaceAlt;
+			GfxUtil.FillRounded(g, row, Ui.S(8), fill);
+			GfxUtil.DrawRounded(g, row, Ui.S(8), Selected ? p.Accent : p.Border, Selected ? Ui.S(1.5f) : 1f);
+			int s = Ui.S(14);
+			Rectangle sw = new Rectangle(Ui.S(40), (Height - s) / 2, s, s);
+			GfxUtil.FillRounded(g, sw, Ui.S(4), Tint);
+			GfxUtil.DrawRounded(g, sw, Ui.S(4), Theme.Mix(Tint, Color.Black, 0.25), 1f);
 		}
 	}
 
