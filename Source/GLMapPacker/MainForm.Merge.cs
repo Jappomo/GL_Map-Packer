@@ -390,16 +390,42 @@ public partial class MainForm
 	}
 
 	// A material row that paints the app's selected-row look (accent-tinted fill + accent border) and a
-	// small swatch of the material's tint, so "which material am I editing" reads at a glance.
-	private sealed class MergeMatRow : Panel
+	// small swatch of the material's tint, so "which material am I editing" reads at a glance. Its BackColor
+	// is kept equal to the painted fill so the child checkbox (which clears to its resolved background)
+	// blends in instead of showing a mismatched box on the selected row.
+	private sealed class MergeMatRow : Panel, IThemeable
 	{
-		public bool Selected;
-		public Color Tint = Color.Gray;
+		private bool selected;
+		private Color tint = Color.Gray;
+
+		public bool Selected
+		{
+			get => selected;
+			set { selected = value; UpdateBack(); Invalidate(); }
+		}
+
+		public Color Tint
+		{
+			get => tint;
+			set { tint = value; Invalidate(); }
+		}
 
 		public MergeMatRow()
 		{
 			SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-			BackColor = Color.Transparent;
+			UpdateBack();
+		}
+
+		public void ApplyTheme(Palette p)
+		{
+			UpdateBack();
+			Invalidate();
+		}
+
+		private void UpdateBack()
+		{
+			Palette p = Theme.Current;
+			BackColor = selected ? Theme.Mix(p.SurfaceAlt, p.Accent, 0.16) : p.SurfaceAlt;
 		}
 
 		protected override void OnPaint(PaintEventArgs e)
@@ -407,14 +433,15 @@ public partial class MainForm
 			Palette p = Theme.Current;
 			Graphics g = e.Graphics;
 			g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+			// Corners blend with the card surface behind the row; the rounded fill matches BackColor.
+			g.Clear(p.Surface);
 			Rectangle row = new Rectangle(0, 0, Width - 1, Height - 1);
-			Color fill = Selected ? Theme.Mix(p.SurfaceAlt, p.Accent, 0.16) : p.SurfaceAlt;
-			GfxUtil.FillRounded(g, row, Ui.S(8), fill);
-			GfxUtil.DrawRounded(g, row, Ui.S(8), Selected ? p.Accent : p.Border, Selected ? Ui.S(1.5f) : 1f);
+			GfxUtil.FillRounded(g, row, Ui.S(8), BackColor);
+			GfxUtil.DrawRounded(g, row, Ui.S(8), selected ? p.Accent : p.Border, selected ? Ui.S(1.5f) : 1f);
 			int s = Ui.S(14);
 			Rectangle sw = new Rectangle(Ui.S(40), (Height - s) / 2, s, s);
-			GfxUtil.FillRounded(g, sw, Ui.S(4), Tint);
-			GfxUtil.DrawRounded(g, sw, Ui.S(4), Theme.Mix(Tint, Color.Black, 0.25), 1f);
+			GfxUtil.FillRounded(g, sw, Ui.S(4), tint);
+			GfxUtil.DrawRounded(g, sw, Ui.S(4), Theme.Mix(tint, Color.Black, 0.25), 1f);
 		}
 	}
 
