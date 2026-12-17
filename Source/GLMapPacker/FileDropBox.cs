@@ -54,6 +54,18 @@ public class FileDropBox : Control, IThemeable
 
 	public event EventHandler FileChanged;
 
+	// Sets the shown file without raising FileChanged (for populating a box from external state).
+	public void SetFileSilently(string value)
+	{
+		filePath = value;
+		if (string.IsNullOrEmpty(value))
+		{
+			Info = null;
+		}
+		clearBtn.Visible = !string.IsNullOrEmpty(value);
+		Invalidate();
+	}
+
 	public FileDropBox()
 	{
 		SetStyle(ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);

@@ -13,7 +13,7 @@ namespace GLMapPacker;
 // The settings page, opened with the gear in the header: a section list on the left, the section on the right.
 public partial class MainForm
 {
-	private const int SettingsPageIndex = 9;
+	private const int SettingsPageIndex = 10;
 
 	private const string TutorialUrl = "https://github.com/Jappomo/GL_Map-Packer/blob/main/docs/TUTORIAL.md";
 

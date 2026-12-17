@@ -7,6 +7,7 @@ This guide walks through every tab. Each section is short: load something, chang
 - [Unpack: split a texture into channels](#unpack)
 - [Convert: normal, height and AO maps](#convert)
 - [Atlas: pack materials into one texture atlas](#atlas)
+- [Merge: combine a model's materials into one texture](#merge)
 - [Validator: check and fix PBR maps](#validator)
 - [Utility: flip and invert](#utility)
 - [Renamer: batch-rename texture files](#renamer)
@@ -233,6 +234,20 @@ Combine several materials into one texture atlas. Every material keeps the same 
 > - Mixing OpenGL and DirectX normal maps in one atlas isn't converted; flip the odd ones out first with **Utility → Flip Y**.
 
 ---
+
+## Merge
+
+Combine several of a model's materials into **one** material with one texture set, using the model's UVs to decide which material owns each texel. Useful when a model has one UV channel but several materials (so it needs several textures), and you want it to draw in a single pass.
+
+Merge reads **OBJ** and **glTF / GLB**.
+
+1. Drop your model on the **Model** box. GL Map Packer lists its materials and auto-fills each one's textures from the model's `.mtl` or glTF material (and from sibling files named after the material). It reports the vertex, triangle and material counts.
+2. For any material, click its name and fill or change its **Albedo, Normal, Roughness, Metallic, AO** and **Height** slots. Drop a file on a slot, or clear it with the ×.
+3. Tick the materials you want to combine. The **UV preview** tints each material's faces and the status line checks for overlap:
+   - *No UV overlap* means the materials sit in different parts of the 0 to 1 UV space and merge cleanly.
+   - *Overlap* (shown in red) means two selected materials share texels; the material higher in the list wins there. Overlap **inside one material** (for example mirrored or stacked UVs) is fine and is ignored.
+4. Choose the **output resolution** (Auto uses the largest source), the **edge bleed** (a few pixels keep the island borders clean under filtering and mipmaps), and what to **export**: the merged **textures**, the **model** collapsed to one material, or both. Pick the PNG bit depth.
+5. Press **Combine and export**. The merged maps and model are written to a `<model>_merged` folder next to the model (OBJ stays OBJ, glTF/GLB is written as GLB).
 
 ## Validator
 

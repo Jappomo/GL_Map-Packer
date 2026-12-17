@@ -233,7 +233,7 @@ public partial class MainForm : Form
 		new ToolTip().SetToolTip(helpButton, "Tutorial");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
-		tabs.Tabs = new string[9] { "Pack", "Unpack", "Convert", "Atlas", "Validator", "Utility", "Renamer", "Batch", "Injector" };
+		tabs.Tabs = new string[10] { "Pack", "Unpack", "Convert", "Atlas", "Merge", "Validator", "Utility", "Renamer", "Batch", "Injector" };
 		// Injector always stays last, set apart by a small dotted separator.
 		tabs.SeparatorBefore = tabs.Tabs.Length - 1;
 		tabs.Width = tabs.PreferredWidth;
@@ -283,6 +283,7 @@ public partial class MainForm : Form
 		BuildUnpackPage();
 		BuildConvertPage();
 		BuildAtlasPage();
+		BuildMergePage();
 		BuildValidatorPage();
 		BuildBatchPage();
 		BuildUtilityPage();
@@ -293,6 +294,7 @@ public partial class MainForm : Form
 		pageHost.Controls.Add(pageUnpack);
 		pageHost.Controls.Add(pageConvert);
 		pageHost.Controls.Add(pageAtlas);
+		pageHost.Controls.Add(pageMerge);
 		pageHost.Controls.Add(pageValidator);
 		pageHost.Controls.Add(pageBatch);
 		pageHost.Controls.Add(pageUtility);
@@ -307,11 +309,12 @@ public partial class MainForm : Form
 		pageUnpack.Visible = index == 1;
 		pageConvert.Visible = index == 2;
 		pageAtlas.Visible = index == 3;
-		pageValidator.Visible = index == 4;
-		pageUtility.Visible = index == 5;
-		pageRenamer.Visible = index == 6;
-		pageBatch.Visible = index == 7;
-		pageInjector.Visible = index == 8;
+		pageMerge.Visible = index == 4;
+		pageValidator.Visible = index == 5;
+		pageUtility.Visible = index == 6;
+		pageRenamer.Visible = index == 7;
+		pageBatch.Visible = index == 8;
+		pageInjector.Visible = index == 9;
 		pageSettings.Visible = index == SettingsPageIndex;
 		currentPage = index;
 		gear.Active = index == SettingsPageIndex;
