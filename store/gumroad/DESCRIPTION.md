@@ -22,7 +22,7 @@ Pack, convert, validate and batch-process PBR texture maps, then send the materi
 
 ## Description
 
-**GL Map Packer** is a free Windows toolbox for game and 3D artists who work with PBR textures. 9 tools, one software to rule them all. No install needed.
+**GL Map Packer** is a free Windows toolbox for game and 3D artists who work with PBR textures. 10 tools, one software to rule them all. No install needed.
 
 **Pack & Unpack**
 Combine AO, Roughness, Metallic or any grayscale map into the R, G, B and A channels of one texture, with presets for Unreal ORM, Unity HDRP mask and glTF. Split any texture back into its channels.
@@ -41,6 +41,9 @@ Build a stack of steps (pack, unpack, flip green, resize, convert, PBR fix, rena
 
 **Atlas**
 Pack several materials into one atlas per map type (Albedo, Normal, packed ORM) with padding and a UV layout file.
+
+**Merge**
+Load an OBJ or glTF/GLB model with several materials on one UV channel, and bake them into a single texture set by reading the UVs: each material's faces mask what it owns, so two materials become one. Assign each material's maps by dragging them into its slots, check for UV overlap in the preview, and export the merged textures plus the model collapsed to one material, so it draws in a single pass.
 
 **Utility & Renamer**
 Tiling, resize, AI upscale* ×2 or ×4, fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
