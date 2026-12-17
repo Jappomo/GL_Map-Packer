@@ -17,6 +17,16 @@ public static class MergeCore
 		public List<int> Materials = new List<int>();
 		public int Resolution = 2048;
 		public int Bleed = 8;
+		public PaddingMode Padding = PaddingMode.Normal;
+	}
+
+	// How empty space (texels no material covers) is handled in the output maps.
+	// Normal: bleed island colours out by Bleed px, then leave the rest black.
+	// Infinite: extend island colours until every texel is filled (no gaps).
+	public enum PaddingMode
+	{
+		Normal,
+		Infinite,
 	}
 
 	public sealed class Result
@@ -123,7 +133,6 @@ public static class MergeCore
 		{
 			int ch = Channels(mt);
 			FloatImage outImg = new FloatImage(res, res, ch) { SourceBitDepth = 8 };
-			float[] neutral = Neutral(mt);
 
 			// Per selected material: resize its source to output res and copy into its owned texels.
 			foreach (int id in mats)
@@ -146,21 +155,17 @@ public static class MergeCore
 				}
 			}
 
-			// Fill any texel owned by no material with the neutral, then bleed owned colours outward so
-			// bilinear filtering and mipmaps stay clean at the island edges.
+			// Empty texels start black; island colours are then bled outward so bilinear filtering and
+			// mipmaps stay clean at the island edges. Normal padding bleeds a few pixels and leaves the
+			// rest black; Infinite padding bleeds until every texel is filled (no gaps).
 			bool[] filled = new bool[res * res];
 			for (int i = 0; i < owner.Length; i++)
 			{
 				filled[i] = owner[i] >= 0;
-				if (!filled[i])
-				{
-					for (int c = 0; c < ch; c++)
-					{
-						outImg.Data[i * ch + c] = neutral[c];
-					}
-				}
+				// unowned texels keep the FloatImage's default 0 (black)
 			}
-			Bleed(outImg, filled, opt.Bleed);
+			int maxDist = opt.Padding == PaddingMode.Infinite ? int.MaxValue : opt.Bleed;
+			Bleed(outImg, filled, maxDist);
 
 			result.Maps[mt] = outImg;
 			progress?.Report(++step * 100 / Math.Max(1, outputs.Count));
@@ -227,44 +232,56 @@ public static class MergeCore
 		return dst;
 	}
 
-	// Dilates filled texels into empty ones, `passes` pixels outward (4-neighbour).
-	private static void Bleed(FloatImage img, bool[] filled, int passes)
+	// Fills empty texels with their nearest filled texel's colour, out to maxDist pixels (int.MaxValue
+	// for an unbounded "infinite" fill). A single breadth-first sweep from every filled texel, so it is
+	// O(width * height) regardless of how far the colour has to travel.
+	private static void Bleed(FloatImage img, bool[] filled, int maxDist)
 	{
-		int w = img.Width, h = img.Height, ch = img.Channels;
-		for (int pass = 0; pass < passes; pass++)
+		if (maxDist <= 0)
 		{
-			List<int> grown = null;
-			for (int y = 0; y < h; y++)
+			return;
+		}
+		int w = img.Width, h = img.Height, ch = img.Channels;
+		int[] dist = new int[w * h];
+		Queue<int> q = new Queue<int>();
+		for (int i = 0; i < filled.Length; i++)
+		{
+			if (filled[i])
 			{
-				for (int x = 0; x < w; x++)
+				q.Enqueue(i);
+			}
+			else
+			{
+				dist[i] = int.MaxValue;
+			}
+		}
+		while (q.Count > 0)
+		{
+			int i = q.Dequeue();
+			int d = dist[i];
+			if (d >= maxDist)
+			{
+				continue;
+			}
+			int x = i % w, y = i / w;
+			TryGrow(i, x > 0 ? i - 1 : -1);
+			TryGrow(i, x + 1 < w ? i + 1 : -1);
+			TryGrow(i, y > 0 ? i - w : -1);
+			TryGrow(i, y + 1 < h ? i + w : -1);
+
+			void TryGrow(int from, int to)
+			{
+				if (to < 0 || filled[to])
 				{
-					int i = y * w + x;
-					if (filled[i])
-					{
-						continue;
-					}
-					int src = -1;
-					if (x > 0 && filled[i - 1]) src = i - 1;
-					else if (x + 1 < w && filled[i + 1]) src = i + 1;
-					else if (y > 0 && filled[i - w]) src = i - w;
-					else if (y + 1 < h && filled[i + w]) src = i + w;
-					if (src >= 0)
-					{
-						for (int c = 0; c < ch; c++)
-						{
-							img.Data[i * ch + c] = img.Data[src * ch + c];
-						}
-						(grown ??= new List<int>()).Add(i);
-					}
+					return;
 				}
-			}
-			if (grown == null)
-			{
-				break;
-			}
-			foreach (int i in grown)
-			{
-				filled[i] = true;
+				filled[to] = true;
+				dist[to] = d + 1;
+				for (int c = 0; c < ch; c++)
+				{
+					img.Data[to * ch + c] = img.Data[from * ch + c];
+				}
+				q.Enqueue(to);
 			}
 		}
 	}

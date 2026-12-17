@@ -25,6 +25,8 @@ public partial class MainForm
 	private Label mgCapRes;
 	private ThemedComboBox mgResCombo;
 	private ThemedSlider mgBleed;
+	private Label mgCapPad;
+	private ThemedComboBox mgPadCombo;
 	private ThemedCheckBox mgExportTex;
 	private ThemedCheckBox mgExportModel;
 	private Label mgCapBits;
@@ -88,6 +90,12 @@ public partial class MainForm
 
 		mgBleed = new ThemedSlider("Edge bleed", 0.0, 32.0, 8.0, 0, " px");
 
+		mgCapPad = Caption("Padding");
+		mgPadCombo = new ThemedComboBox();
+		mgPadCombo.Items.AddRange(new object[] { "Normal (edge bleed, black fill)", "Infinite (fill all gaps)" });
+		mgPadCombo.SelectedIndex = 0;
+		mgPadCombo.SelectedIndexChanged += delegate { mgBleed.Enabled = mgPadCombo.SelectedIndex == 0; };
+
 		mgExportTex = new ThemedCheckBox { Text = "Export textures", Checked = true };
 		mgExportModel = new ThemedCheckBox { Text = "Export model (single material)", Checked = true };
 
@@ -100,7 +108,7 @@ public partial class MainForm
 
 		mgModelCard.Controls.AddRange(new Control[]
 		{
-			mgModelBox, mgSummary, mgCapRes, mgResCombo, mgBleed,
+			mgModelBox, mgSummary, mgCapRes, mgResCombo, mgBleed, mgCapPad, mgPadCombo,
 			mgExportTex, mgExportModel, mgCapBits, mgBitToggle, mgProgress, mgCombineBtn
 		});
 
@@ -186,6 +194,8 @@ public partial class MainForm
 		mgCapRes.Location = new Point(x, y); y += Ui.S(20);
 		mgResCombo.Location = new Point(x, y); mgResCombo.Width = cw; y = mgResCombo.Bottom + Ui.S(12);
 		mgBleed.Location = new Point(x, y); mgBleed.Width = cw; y = mgBleed.Bottom + Ui.S(12);
+		mgCapPad.Location = new Point(x, y); y += Ui.S(20);
+		mgPadCombo.Location = new Point(x, y); mgPadCombo.Width = cw; y = mgPadCombo.Bottom + Ui.S(12);
 		mgExportTex.Location = new Point(x, y); mgExportTex.Size = new Size(cw, Ui.S(24)); y = mgExportTex.Bottom + Ui.S(6);
 		mgExportModel.Location = new Point(x, y); mgExportModel.Size = new Size(cw, Ui.S(24)); y = mgExportModel.Bottom + Ui.S(12);
 		mgCapBits.Location = new Point(x, y); y += Ui.S(20);
@@ -480,7 +490,13 @@ public partial class MainForm
 		int res = mgResCombo.SelectedIndex == 0
 			? MergeCore.AutoResolution(mgModel, sel)
 			: new[] { 0, 512, 1024, 2048, 4096, 8192 }[mgResCombo.SelectedIndex];
-		MergeCore.Options opt = new MergeCore.Options { Materials = sel, Resolution = res, Bleed = (int)mgBleed.Value };
+		MergeCore.Options opt = new MergeCore.Options
+		{
+			Materials = sel,
+			Resolution = res,
+			Bleed = (int)mgBleed.Value,
+			Padding = mgPadCombo.SelectedIndex == 1 ? MergeCore.PaddingMode.Infinite : MergeCore.PaddingMode.Normal
+		};
 		bool sixteen = mgBitToggle.SelectedIndex == 1;
 		bool wantTex = mgExportTex.Checked;
 		bool wantModel = mgExportModel.Checked;
