@@ -12,6 +12,41 @@ public class ThemedTextBox : Control, IThemeable
 
 	public TextBox Box => box;
 
+	private string placeholder = "";
+
+	// Grey text shown while the box is empty (the Windows cue banner).
+	public string Placeholder
+	{
+		get
+		{
+			return placeholder;
+		}
+		set
+		{
+			placeholder = value ?? "";
+			SetCueBanner();
+		}
+	}
+
+	[System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+	private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, string lParam);
+
+	private void SetCueBanner()
+	{
+		if (!box.IsHandleCreated || Environment.OSVersion.Platform != PlatformID.Win32NT)
+		{
+			return;
+		}
+		try
+		{
+			// EM_SETCUEBANNER; wParam 1 keeps it visible while the box has focus.
+			SendMessage(box.Handle, 0x1501, (IntPtr)1, placeholder);
+		}
+		catch (Exception)
+		{
+		}
+	}
+
 	public override string Text
 	{
 		get
@@ -36,6 +71,10 @@ public class ThemedTextBox : Control, IThemeable
 		box.TextChanged += delegate
 		{
 			OnTextChanged(EventArgs.Empty);
+		};
+		box.HandleCreated += delegate
+		{
+			SetCueBanner();
 		};
 		box.GotFocus += delegate
 		{

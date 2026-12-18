@@ -546,7 +546,10 @@ public class PreviewBox : Control, IThemeable
 		{
 			GfxUtil.DrawChip(g, CompareLabel, Ui.Label, new Point(x - before.Width - Ui.S(16) - m, m), chipBack, Color.White);
 		}
-		if (!string.IsNullOrEmpty(ImageLabel) && x + Ui.S(80) < base.Width)
+		// The right-hand label sits left of the channel toolbar (which is drawn over it).
+		Size after = TextRenderer.MeasureText(ImageLabel ?? "", Ui.Label);
+		int toolbarLeft = Interactive ? base.Width - Ui.S(10) - Ui.S(38) - Ui.S(6) - Ui.S(144) - Ui.S(4) : base.Width;
+		if (!string.IsNullOrEmpty(ImageLabel) && x + m + after.Width + Ui.S(24) < toolbarLeft)
 		{
 			GfxUtil.DrawChip(g, ImageLabel, Ui.Label, new Point(x + m, m), chipBack, Color.White);
 		}
@@ -584,13 +587,13 @@ public class PreviewBox : Control, IThemeable
 				3 => Color.FromArgb(110, 165, 255),
 				_ => fore,
 			};
-			TextRenderer.DrawText(g, ChannelNames[i], Ui.Label, r, i == channel ? Color.White : c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+			TextRenderer.DrawText(g, ChannelNames[i], Ui.Label, r, i == channel ? p.AccentText : c, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 			toolbarHits.Add(new KeyValuePair<Rectangle, int>(r, i));
 			cx += widths[i];
 		}
 		Rectangle fit = new Rectangle(base.Width - m - fitW, m, fitW, h);
 		GfxUtil.FillRounded(g, fit, h / 2, zoom > 1f ? p.Accent : back);
-		TextRenderer.DrawText(g, "Fit", Ui.Label, fit, zoom > 1f ? Color.White : fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+		TextRenderer.DrawText(g, "Fit", Ui.Label, fit, zoom > 1f ? p.AccentText : fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 		toolbarHits.Add(new KeyValuePair<Rectangle, int>(fit, -1));
 		// Size and zoom, bottom left.
 		string info = (string.IsNullOrEmpty(InfoText) ? (image.Width + "×" + image.Height) : InfoText) + "  •  " + (int)Math.Round(ViewScale / Math.Max(0.0001f, PixelRatio) * 100f) + "%";

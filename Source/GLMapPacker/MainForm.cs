@@ -3,18 +3,19 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace GLMapPacker;
 
 public partial class MainForm : Form
 {
-	private const string AppVersion = "2.1";
+	private const string AppVersion = "2.0";
 
 	private Panel header;
 
-	private ThemeToggle toggle;
 
 	private TabStrip tabs;
 
@@ -78,26 +79,6 @@ public partial class MainForm : Form
 
 	private ThemedProgress unpackProgress;
 
-	private TitledCard utilCard;
-
-	private PreviewBox utilPreview;
-
-	private FlatButton utilLoadBtn;
-
-	private FlatButton utilApplyBtn;
-
-	private FlatButton utilSaveBtn;
-
-	private ThemedComboBox utilOpCombo;
-
-	private ThemedComboBox utilFormatCombo;
-
-	private Bitmap utilImage;
-
-	private Bitmap utilOriginal;
-
-	private string utilPath;
-
 	private Panel pageRenamer;
 
 	private TitledCard renameRulesCard;
@@ -146,7 +127,8 @@ public partial class MainForm : Form
 
 	private Label injectorStatus;
 
-	private ThemedCheckBox showOptionalChk;
+	// Blender only: caption above the packed ORM slot.
+	private Label ormSectionCap;
 
 	private List<RenameEngine.Item> currentPlan;
 
@@ -178,7 +160,7 @@ public partial class MainForm : Form
 		statusBar = new StatusBar
 		{
 			Dock = DockStyle.Bottom,
-			RightText = "GL Map Packer " + AppVersion + "  •  Float32 processing  •  16-bit PNG"
+			RightText = StatusRightText()
 		};
 		toast = new Toast
 		{
@@ -210,6 +192,10 @@ public partial class MainForm : Form
 	protected override void OnFormClosed(FormClosedEventArgs e)
 	{
 		Notifier.Posted -= OnNotice;
+		SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+		stSaveTimer.Stop();
+		Settings.Save();
+		SaveBatchSession();
 		base.OnFormClosed(e);
 	}
 
@@ -229,18 +215,38 @@ public partial class MainForm : Form
 			Height = Ui.S(64)
 		};
 		header.Paint += PaintHeader;
-		toggle = new ThemeToggle();
-		toggle.Toggled += delegate
+		gear = new GearButton();
+		gear.Click += delegate
 		{
-			ApplyTheme();
+			ToggleSettings();
 		};
+		new ToolTip().SetToolTip(gear, "Settings");
+		// The tutorial isn't a setting, so it gets its own button in the corner.
+		helpButton = new GearButton
+		{
+			Glyph = GearButton.GlyphKind.Help
+		};
+		helpButton.Click += delegate
+		{
+			OpenExternal(TutorialUrl);
+		};
+		new ToolTip().SetToolTip(helpButton, "Tutorial");
 		tabs = new TabStrip();
-		tabs.Tabs = new string[6] { "Pack", "Unpack", "Convert", "Utility", "Renamer", "Injector" };
+		tabs.PillWidth = Ui.S(80);
+		tabs.Tabs = new string[10] { "Pack", "Unpack", "Convert", "Atlas", "Merge", "Validator", "Utility", "Renamer", "Batch", "Injector" };
+		// Injector always stays last, set apart by a small dotted separator.
+		tabs.SeparatorBefore = tabs.Tabs.Length - 1;
+		tabs.Width = tabs.PreferredWidth;
 		tabs.SelectedIndexChanged += delegate
 		{
-			ShowPage(tabs.SelectedIndex);
+			// -1 means the settings page took over; the page is already showing.
+			if (tabs.SelectedIndex >= 0)
+			{
+				ShowPage(tabs.SelectedIndex);
+			}
 		};
-		header.Controls.Add(toggle);
+		header.Controls.Add(gear);
+		header.Controls.Add(helpButton);
 		header.Controls.Add(tabs);
 		header.Resize += delegate
 		{
@@ -248,42 +254,20 @@ public partial class MainForm : Form
 		};
 	}
 
-	private static int BrandWidth => Ui.S(214);
-
 	private void LayoutHeader()
 	{
-		tabs.Location = new Point(BrandWidth, (header.Height - tabs.Height) / 2);
-		toggle.Location = new Point(header.Width - Ui.S(24) - toggle.Width, (header.Height - toggle.Height) / 2);
+		tabs.Location = new Point(Ui.S(24), (header.Height - tabs.Height) / 2);
+		gear.Location = new Point(header.Width - Ui.S(24) - gear.Width, (header.Height - gear.Height) / 2);
+		helpButton.Location = new Point(gear.Left - Ui.S(8) - helpButton.Width, gear.Top);
 	}
 
-	// App mark (a 2x2 grid of channel colours) and name, plus the header's bottom border.
+	// The header's bottom border (the app name and icon are in the title bar).
 	private void PaintHeader(object sender, PaintEventArgs e)
 	{
 		Palette p = Theme.Current;
 		Graphics g = e.Graphics;
-		g.SmoothingMode = SmoothingMode.AntiAlias;
-		DrawAppMark(g, new Rectangle(Ui.S(24), (header.Height - Ui.S(30)) / 2, Ui.S(30), Ui.S(30)));
-		TextRenderer.DrawText(g, "GL Map Packer", Ui.Font(12f, semibold: true), new Rectangle(Ui.S(64), 0, BrandWidth - Ui.S(64), header.Height), p.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 		using Pen pen = new Pen(p.Border);
 		g.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
-	}
-
-	public static void DrawAppMark(Graphics g, Rectangle r)
-	{
-		int gap = Math.Max(1, r.Width / 12);
-		int cell = (r.Width - gap) / 2;
-		Color[] colors = new Color[4]
-		{
-			Color.FromArgb(232, 84, 80),
-			Color.FromArgb(108, 196, 92),
-			Color.FromArgb(66, 133, 255),
-			Color.FromArgb(160, 168, 180)
-		};
-		for (int i = 0; i < 4; i++)
-		{
-			Rectangle c = new Rectangle(r.X + i % 2 * (cell + gap), r.Y + i / 2 * (cell + gap), cell, cell);
-			GfxUtil.FillRounded(g, c, Math.Max(1, cell / 4), colors[i]);
-		}
 	}
 
 	// ---------------------------------------------------------------- pages
@@ -298,15 +282,25 @@ public partial class MainForm : Form
 		BuildPackPage();
 		BuildUnpackPage();
 		BuildConvertPage();
+		BuildAtlasPage();
+		BuildMergePage();
+		BuildValidatorPage();
+		BuildBatchPage();
 		BuildUtilityPage();
 		BuildRenamerPage();
 		BuildInjectorPage();
+		BuildSettingsPage();
 		pageHost.Controls.Add(pagePack);
 		pageHost.Controls.Add(pageUnpack);
 		pageHost.Controls.Add(pageConvert);
+		pageHost.Controls.Add(pageAtlas);
+		pageHost.Controls.Add(pageMerge);
+		pageHost.Controls.Add(pageValidator);
+		pageHost.Controls.Add(pageBatch);
 		pageHost.Controls.Add(pageUtility);
 		pageHost.Controls.Add(pageRenamer);
 		pageHost.Controls.Add(pageInjector);
+		pageHost.Controls.Add(pageSettings);
 	}
 
 	private void ShowPage(int index)
@@ -314,12 +308,28 @@ public partial class MainForm : Form
 		pagePack.Visible = index == 0;
 		pageUnpack.Visible = index == 1;
 		pageConvert.Visible = index == 2;
-		pageUtility.Visible = index == 3;
-		pageRenamer.Visible = index == 4;
-		pageInjector.Visible = index == 5;
-		if (tabs.SelectedIndex != index)
+		pageAtlas.Visible = index == 3;
+		pageMerge.Visible = index == 4;
+		pageValidator.Visible = index == 5;
+		pageUtility.Visible = index == 6;
+		pageRenamer.Visible = index == 7;
+		pageBatch.Visible = index == 8;
+		pageInjector.Visible = index == 9;
+		pageSettings.Visible = index == SettingsPageIndex;
+		currentPage = index;
+		gear.Active = index == SettingsPageIndex;
+		if (index != SettingsPageIndex)
 		{
-			tabs.SelectedIndex = index;
+			lastPage = index;
+		}
+		else
+		{
+			LayoutSettingsPage();
+		}
+		int tab = index == SettingsPageIndex ? -1 : index;
+		if (tabs.SelectedIndex != tab)
+		{
+			tabs.SelectedIndex = tab;
 		}
 	}
 
@@ -397,7 +407,7 @@ public partial class MainForm : Form
 		capFormat = Caption("Format");
 		formatCombo = new ThemedComboBox();
 		formatCombo.Items.AddRange(OutputFormats);
-		formatCombo.SelectedIndex = 0;
+		formatCombo.SelectedIndex = FormatIndex(Settings.Format);
 		packProgress = new ThemedProgress();
 		packBtn = new FlatButton
 		{
@@ -477,7 +487,18 @@ public partial class MainForm : Form
 		});
 		try
 		{
-			Bitmap result = await Task.Run(() => ImageCore.Pack(slotR.SourceImage, slotR.Pick, slotG.SourceImage, slotG.Pick, slotB.SourceImage, slotB.Pick, slotA.SourceImage, slotA.Pick, progress));
+			// The slot previews keep painting their bitmaps, so the worker gets its own copies:
+			// GDI+ throws "Bitmap region is already locked" if a paint hits a bitmap under LockBits.
+			Bitmap r = Snapshot(slotR.SourceImage), g = Snapshot(slotG.SourceImage), b = Snapshot(slotB.SourceImage), a = Snapshot(slotA.SourceImage);
+			Bitmap result;
+			try
+			{
+				result = await Task.Run(() => ImageCore.Pack(r, slotR.Pick, g, slotG.Pick, b, slotB.Pick, a, slotA.Pick, progress));
+			}
+			finally
+			{
+				r?.Dispose(); g?.Dispose(); b?.Dispose(); a?.Dispose();
+			}
 			packedImage = result;
 			packResult.Image = result;
 			packSaveBtn.Enabled = result != null;
@@ -505,6 +526,7 @@ public partial class MainForm : Form
 		}
 		ImageCore.OutputFormat outputFormat = SelectedFormat(formatCombo);
 		using SaveFileDialog saveFileDialog = new SaveFileDialog();
+		saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 		saveFileDialog.Filter = FilterFor(outputFormat);
 		saveFileDialog.FileName = "packed" + ImageCore.ExtensionFor(outputFormat);
 		if (saveFileDialog.ShowDialog() == DialogResult.OK)
@@ -513,6 +535,7 @@ public partial class MainForm : Form
 			{
 				ImageCore.Save(packedImage, saveFileDialog.FileName, ImageCore.FormatFromExtension(saveFileDialog.FileName, outputFormat));
 				Notifier.Success("Saved " + Path.GetFileName(saveFileDialog.FileName));
+				OpenOutputFolder(saveFileDialog.FileName);
 			}
 			catch (Exception ex)
 			{
@@ -612,6 +635,11 @@ public partial class MainForm : Form
 		}
 	}
 
+	private static Bitmap Snapshot(Bitmap bmp)
+	{
+		return bmp == null ? null : ImageCore.CloneArgb32(bmp);
+	}
+
 	private void LoadUnpack()
 	{
 		using OpenFileDialog openFileDialog = new OpenFileDialog();
@@ -634,10 +662,15 @@ public partial class MainForm : Form
 			{
 				unpackProgress.Value = v;
 			});
+			// unpackSource paints src while the worker runs, so split a copy (see DoPack).
+			Bitmap work = Snapshot(src);
 			Bitmap[] outs = await Task.Run(delegate
 			{
-				ImageCore.Split(src, forceOpaqueAlpha: true, out var outR, out var outG, out var outB, out var outA, progress);
-				return new Bitmap[4] { outR, outG, outB, outA };
+				using (work)
+				{
+					ImageCore.Split(work, forceOpaqueAlpha: true, out var outR, out var outG, out var outB, out var outA, progress);
+					return new Bitmap[4] { outR, outG, outB, outA };
+				}
 			});
 			viewR.SetImage(outs[0], path);
 			viewG.SetImage(outs[1], path);
@@ -664,6 +697,15 @@ public partial class MainForm : Form
 		}
 		bool autoSameFolder = sameFolderChk.Checked;
 		ChannelView[] array = new ChannelView[4] { viewR, viewG, viewB, viewA };
+		if (autoSameFolder && unpackPath != null)
+		{
+			string dir = Path.GetDirectoryName(unpackPath);
+			string stem = Path.GetFileNameWithoutExtension(unpackPath);
+			if (!ConfirmReplace(array.Select(v => Path.Combine(dir, stem + v.Suffix + ".png"))))
+			{
+				return;
+			}
+		}
 		foreach (ChannelView channelView in array)
 		{
 			channelView.Save(autoSameFolder);
@@ -671,195 +713,7 @@ public partial class MainForm : Form
 		if (autoSameFolder && unpackPath != null)
 		{
 			Notifier.Success("Saved 4 channels next to " + Path.GetFileName(unpackPath));
-		}
-	}
-
-	// ---------------------------------------------------------------- Utility
-
-	private Label capOperation;
-
-	private Label capUtilFormat;
-
-	private Label utilHint;
-
-	private void BuildUtilityPage()
-	{
-		pageUtility = new Panel
-		{
-			Dock = DockStyle.Fill
-		};
-		utilPreview = new PreviewBox
-		{
-			EmptyText = "Drop a texture to process",
-			EmptyHint = "After Apply, drag the divider to compare",
-			AcceptsFiles = true,
-			CompareLabel = "Original",
-			ImageLabel = "Result"
-		};
-		utilPreview.FileDropped += LoadUtilFile;
-		utilCard = Card("Operation");
-		capOperation = Caption("Operation");
-		utilOpCombo = new ThemedComboBox();
-		utilOpCombo.Items.AddRange(new object[4] { "Flip Y (normal map: OpenGL <-> DirectX)", "Flip vertical (whole image)", "Flip horizontal (whole image)", "Invert RGB" });
-		utilOpCombo.SelectedIndex = 0;
-		capUtilFormat = Caption("Format");
-		utilFormatCombo = new ThemedComboBox();
-		utilFormatCombo.Items.AddRange(OutputFormats);
-		utilFormatCombo.SelectedIndex = 0;
-		utilLoadBtn = new FlatButton
-		{
-			Text = "Load texture",
-			Role = FlatButton.ButtonRole.Secondary
-		};
-		utilLoadBtn.Click += delegate
-		{
-			LoadUtil();
-		};
-		utilApplyBtn = new FlatButton
-		{
-			Text = "Apply",
-			Role = FlatButton.ButtonRole.Secondary,
-			Enabled = false
-		};
-		utilApplyBtn.Click += delegate
-		{
-			ApplyUtil();
-		};
-		utilSaveBtn = new FlatButton
-		{
-			Text = "Save result",
-			Role = FlatButton.ButtonRole.Accent,
-			Enabled = false
-		};
-		utilSaveBtn.Click += delegate
-		{
-			SaveUtil();
-		};
-		utilHint = new Label
-		{
-			Name = "capHint",
-			AutoSize = false,
-			Text = "Operations stack: Apply runs on the current result. Load the file again to start over.",
-			Font = Ui.Small
-		};
-		utilCard.Controls.Add(capOperation);
-		utilCard.Controls.Add(utilOpCombo);
-		utilCard.Controls.Add(capUtilFormat);
-		utilCard.Controls.Add(utilFormatCombo);
-		utilCard.Controls.Add(utilHint);
-		utilCard.Controls.Add(utilLoadBtn);
-		utilCard.Controls.Add(utilApplyBtn);
-		utilCard.Controls.Add(utilSaveBtn);
-		pageUtility.Controls.Add(utilCard);
-		pageUtility.Controls.Add(utilPreview);
-		pageUtility.Resize += delegate
-		{
-			LayoutUtilityPage();
-		};
-	}
-
-	private void LayoutUtilityPage()
-	{
-		int width = pageUtility.Width;
-		int height = pageUtility.Height;
-		int side = SideWidth;
-		int inner = side - Pad * 2;
-		utilCard.Location = new Point(0, 0);
-		utilCard.Size = new Size(side, height);
-		int y = Stack(capOperation, utilOpCombo, Pad, utilCard.ContentTop, inner);
-		y = Stack(capUtilFormat, utilFormatCombo, Pad, y, inner);
-		utilHint.Location = new Point(Pad, y);
-		utilHint.Size = new Size(inner, Ui.S(40));
-		int by = utilCard.Height - Pad - utilSaveBtn.Height;
-		utilSaveBtn.Location = new Point(Pad, by);
-		utilSaveBtn.Width = inner;
-		int half = (inner - Ui.S(8)) / 2;
-		utilLoadBtn.Location = new Point(Pad, by - Ui.S(8) - utilLoadBtn.Height);
-		utilLoadBtn.Width = half;
-		utilApplyBtn.Location = new Point(Pad + half + Ui.S(8), utilLoadBtn.Top);
-		utilApplyBtn.Width = inner - half - Ui.S(8);
-		utilPreview.Location = new Point(side + Gap, 0);
-		utilPreview.Size = new Size(width - side - Gap, height);
-	}
-
-	private void LoadUtil()
-	{
-		using OpenFileDialog openFileDialog = new OpenFileDialog();
-		openFileDialog.Filter = ImageFilter;
-		if (openFileDialog.ShowDialog() == DialogResult.OK)
-		{
-			LoadUtilFile(openFileDialog.FileName);
-		}
-	}
-
-	private void LoadUtilFile(string path)
-	{
-		try
-		{
-			Bitmap loaded = ImageCore.Load(path);
-			utilPreview.CompareImage = null;
-			utilImage?.Dispose();
-			utilOriginal?.Dispose();
-			utilImage = loaded;
-			utilOriginal = ImageCore.CloneArgb32(loaded);
-			utilPath = path;
-			utilPreview.Image = utilImage;
-			utilPreview.InfoText = loaded.Width + "×" + loaded.Height;
-			utilApplyBtn.Enabled = true;
-			utilSaveBtn.Enabled = true;
-		}
-		catch (Exception ex)
-		{
-			Notifier.Error("Couldn't load: " + ex.Message);
-		}
-	}
-
-	private void ApplyUtil()
-	{
-		if (utilImage != null)
-		{
-			Bitmap bitmap = utilOpCombo.SelectedIndex switch
-			{
-				1 => ImageCore.FlipVertical(utilImage),
-				2 => ImageCore.FlipHorizontal(utilImage),
-				3 => ImageCore.InvertRgb(utilImage),
-				_ => ImageCore.FlipGreen(utilImage),
-			};
-			Bitmap old = utilImage;
-			utilImage = bitmap;
-			utilPreview.Image = utilImage;
-			utilPreview.CompareImage = utilOriginal;
-			old.Dispose();
-			Notifier.Info("Applied: " + utilOpCombo.Text);
-		}
-	}
-
-	private void SaveUtil()
-	{
-		if (utilImage == null)
-		{
-			return;
-		}
-		ImageCore.OutputFormat outputFormat = SelectedFormat(utilFormatCombo);
-		using SaveFileDialog saveFileDialog = new SaveFileDialog();
-		saveFileDialog.Filter = FilterFor(outputFormat);
-		string text = ((utilPath == null) ? "texture" : Path.GetFileNameWithoutExtension(utilPath));
-		saveFileDialog.FileName = text + "_util" + ImageCore.ExtensionFor(outputFormat);
-		if (utilPath != null)
-		{
-			saveFileDialog.InitialDirectory = Path.GetDirectoryName(utilPath);
-		}
-		if (saveFileDialog.ShowDialog() == DialogResult.OK)
-		{
-			try
-			{
-				ImageCore.Save(utilImage, saveFileDialog.FileName, ImageCore.FormatFromExtension(saveFileDialog.FileName, outputFormat));
-				Notifier.Success("Saved " + Path.GetFileName(saveFileDialog.FileName));
-			}
-			catch (Exception ex)
-			{
-				Notifier.Error("Save failed: " + ex.Message);
-			}
+			OpenOutputFolder(Path.Combine(Path.GetDirectoryName(unpackPath), Path.GetFileNameWithoutExtension(unpackPath) + viewR.Suffix + ".png"));
 		}
 	}
 
@@ -1096,6 +950,17 @@ public partial class MainForm : Form
 
 	private Label capShader;
 
+	private Label capSoftware;
+
+	private ThemedComboBox softwareCombo;
+
+	// Blender only: pack AO, Roughness and Metallic into one ORM texture and send that.
+	private ThemedCheckBox ormChk;
+
+	private Label injectorDropHint;
+
+	private bool IsBlender => softwareCombo != null && softwareCombo.SelectedIndex == 1;
+
 	private void BuildInjectorPage()
 	{
 		pageInjector = new Panel
@@ -1113,26 +978,62 @@ public partial class MainForm : Form
 			{
 				OnInjectorChanged();
 			};
+			mapSlotRow.MultipleDropped += AutoSortInjectorFiles;
 			slotRows[mapType] = mapSlotRow;
 			injectorMapsCard.Controls.Add(mapSlotRow);
 		}
-		showOptionalChk = new ThemedCheckBox
+		ormSectionCap = new Label
 		{
-			Text = "Show optional maps (AO, Opacity, Emission)",
-			Checked = false
+			Name = "capOrmSection",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Packed ORM (AO in red, Roughness in green, Metallic in blue). When loaded it is sent as is, and the AO, Roughness and Metallic slots are ignored."
 		};
-		showOptionalChk.CheckedChanged += delegate
+		injectorMapsCard.Controls.Add(ormSectionCap);
+		injectorDropHint = new Label
 		{
-			LayoutInjectorPage();
+			Name = "capInjectorDrop",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Drop several files at once (on the card or any slot) to sort them by suffix, using the suffixes in Settings > Naming. Files that match no slot are left out."
 		};
-		injectorMapsCard.Controls.Add(showOptionalChk);
+		injectorMapsCard.Controls.Add(injectorDropHint);
+		injectorMapsCard.AllowDrop = true;
+		injectorMapsCard.DragEnter += AtlasDragEnter;
+		injectorMapsCard.DragDrop += delegate(object sender, DragEventArgs e)
+		{
+			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+			{
+				AutoSortInjectorFiles(files);
+			}
+		};
+		capSoftware = Caption("Software");
+		softwareCombo = new ThemedComboBox();
+		softwareCombo.Items.AddRange(new object[2] { "Maya", "Blender" });
+		softwareCombo.SelectedIndex = 0;
+		softwareCombo.SelectedIndexChanged += delegate
+		{
+			OnSoftwareChanged();
+		};
 		capShader = Caption("Shader type");
 		shaderCombo = new ThemedComboBox();
 		shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
 		shaderCombo.SelectedIndex = 0;
+		ormChk = new ThemedCheckBox
+		{
+			Text = "Import as ORM (pack AO, Rough, Metal)",
+			Checked = Settings.BlenderOrm
+		};
+		ormChk.CheckedChanged += delegate
+		{
+			Settings.BlenderOrm = ormChk.Checked;
+			Settings.Save();
+			injectorStatus.ForeColor = Theme.Current.TextMuted;
+			injectorStatus.Text = InjectorHint();
+		};
 		materialNameField = new LabeledField("Material name (derived)");
 		materialNameField.Box.ReadOnly = true;
-		materialNameField.Value = "M_material";
+		materialNameField.Value = Settings.MaterialPrefix + "material";
 		injectorClearBtn = new FlatButton
 		{
 			Text = "Clear",
@@ -1154,11 +1055,15 @@ public partial class MainForm : Form
 		injectorStatus = new Label
 		{
 			AutoSize = false,
-			Text = "Writes %TEMP%/maya_bridge/material_preset.json for the Maya importer.",
+			Text = InjectorHint(),
 			Font = Ui.Small
 		};
+		softwareCombo.SelectedIndex = Settings.BlenderDefault ? 1 : 0;
+		injectorMaterialCard.Controls.Add(capSoftware);
+		injectorMaterialCard.Controls.Add(softwareCombo);
 		injectorMaterialCard.Controls.Add(capShader);
 		injectorMaterialCard.Controls.Add(shaderCombo);
+		injectorMaterialCard.Controls.Add(ormChk);
 		injectorMaterialCard.Controls.Add(materialNameField);
 		injectorMaterialCard.Controls.Add(injectorStatus);
 		injectorMaterialCard.Controls.Add(injectorClearBtn);
@@ -1188,26 +1093,46 @@ public partial class MainForm : Form
 		MapType[] array = (MapType[])Enum.GetValues(typeof(MapType));
 		foreach (MapType mapType in array)
 		{
-			MapSlotRow mapSlotRow = slotRows[mapType];
-			if (mapSlotRow.Visible = MaterialPreset.IsCore(mapType) || showOptionalChk.Checked)
+			if (mapType == MapType.ORM)
 			{
-				mapSlotRow.Location = new Point(Pad, y);
-				mapSlotRow.Size = new Size(inner, Ui.S(46));
-				y += Ui.S(50);
+				continue;
 			}
+			MapSlotRow mapSlotRow = slotRows[mapType];
+			mapSlotRow.Location = new Point(Pad, y);
+			mapSlotRow.Size = new Size(inner, Ui.S(46));
+			y += Ui.S(50);
 		}
-		showOptionalChk.Location = new Point(Pad, y + Ui.S(8));
-		showOptionalChk.Width = inner;
+		// The packed ORM slot sits in its own section under the separate maps (Blender only).
+		MapSlotRow ormRow = slotRows[MapType.ORM];
+		ormSectionCap.Visible = ormRow.Visible = IsBlender;
+		if (IsBlender)
+		{
+			ormSectionCap.Location = new Point(Pad, y + Ui.S(12));
+			ormSectionCap.Size = new Size(inner, Ui.S(34));
+			ormRow.Location = new Point(Pad, ormSectionCap.Bottom + Ui.S(4));
+			ormRow.Size = new Size(inner, Ui.S(46));
+			y = ormRow.Bottom;
+		}
+		injectorDropHint.Location = new Point(Pad, y + Ui.S(14));
+		injectorDropHint.Size = new Size(inner, Ui.S(36));
 		int mx = mapsW + Gap;
 		int mw = Math.Max(side, width - mx);
 		injectorMaterialCard.Location = new Point(mx, 0);
 		injectorMaterialCard.Size = new Size(mw, height);
 		int min = mw - Pad * 2;
-		int my = Stack(capShader, shaderCombo, Pad, injectorMaterialCard.ContentTop, min);
+		int my = Stack(capSoftware, softwareCombo, Pad, injectorMaterialCard.ContentTop, min);
+		my = Stack(capShader, shaderCombo, Pad, my, min);
+		ormChk.Visible = IsBlender;
+		if (ormChk.Visible)
+		{
+			ormChk.Location = new Point(Pad, my - Ui.S(4));
+			ormChk.Width = min;
+			my = ormChk.Bottom + Ui.S(12);
+		}
 		materialNameField.Location = new Point(Pad, my);
 		materialNameField.Width = min;
 		injectorStatus.Location = new Point(Pad, materialNameField.Bottom + Ui.S(10));
-		injectorStatus.Size = new Size(min, Ui.S(54));
+		injectorStatus.Size = new Size(min, Ui.S(72));
 		int by = height - Pad - injectBtn.Height;
 		injectBtn.Location = new Point(Pad, by);
 		injectBtn.Width = min;
@@ -1220,7 +1145,7 @@ public partial class MainForm : Form
 		Dictionary<MapType, string> dictionary = new Dictionary<MapType, string>();
 		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
 		{
-			if (!string.IsNullOrEmpty(slotRow.Value.FilePath))
+			if (!string.IsNullOrEmpty(slotRow.Value.FilePath) && (slotRow.Key != MapType.ORM || IsBlender))
 			{
 				dictionary[slotRow.Key] = slotRow.Value.FilePath;
 			}
@@ -1228,9 +1153,85 @@ public partial class MainForm : Form
 		return dictionary;
 	}
 
+	// Puts each dropped file in the slot its suffix names (Settings > Naming). Files that match no slot
+	// (or a second file for a slot already filled by this drop) are left out and listed.
+	private void AutoSortInjectorFiles(string[] files)
+	{
+		List<string> assigned = new List<string>();
+		List<string> skipped = new List<string>();
+		HashSet<MapType> filled = new HashSet<MapType>();
+		foreach (string f in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+		{
+			MapType? slot = null;
+			if (File.Exists(f) && AtlasCore.Detect(f, out var map, out _))
+			{
+				slot = map switch
+				{
+					AtlasCore.Map.Albedo => MapType.Albedo,
+					AtlasCore.Map.Roughness => MapType.Roughness,
+					AtlasCore.Map.Metallic => MapType.Metallic,
+					AtlasCore.Map.Normal => MapType.Normal,
+					AtlasCore.Map.AO => MapType.AO,
+					AtlasCore.Map.Opacity => MapType.Opacity,
+					AtlasCore.Map.Emissive => MapType.Emission,
+					AtlasCore.Map.ORM when IsBlender => MapType.ORM,
+					_ => null,
+				};
+			}
+			if (slot == null || filled.Contains(slot.Value))
+			{
+				skipped.Add(Path.GetFileName(f));
+				continue;
+			}
+			filled.Add(slot.Value);
+			slotRows[slot.Value].SetPath(f);
+			assigned.Add(MaterialPreset.Label(slot.Value));
+		}
+		if (assigned.Count == 0)
+		{
+			Notifier.Warning("No file matched a map suffix (Settings > Naming): " + string.Join(", ", skipped));
+		}
+		else
+		{
+			string count = "Assigned " + assigned.Count + (assigned.Count == 1 ? " map" : " maps") + " by suffix.";
+			if (skipped.Count > 0)
+			{
+				Notifier.Info(count + " Not assigned: " + string.Join(", ", skipped));
+			}
+			else
+			{
+				Notifier.Success(count);
+			}
+		}
+	}
+
 	private void OnInjectorChanged()
 	{
 		materialNameField.Value = MaterialPreset.DeriveMaterialName(CurrentMaps());
+		UpdateOrmState();
+	}
+
+	private bool OrmLoaded => IsBlender && !string.IsNullOrEmpty(slotRows[MapType.ORM].FilePath);
+
+	// A loaded ORM map replaces AO, Roughness and Metallic: those rows are muted (their files are kept
+	// in case the ORM is cleared) and there is nothing left for Import as ORM to pack.
+	private void UpdateOrmState()
+	{
+		if (slotRows == null || ormChk == null)
+		{
+			return;
+		}
+		bool orm = OrmLoaded;
+		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
+		{
+			slotRow.Value.IgnoredNote = orm && MaterialPreset.IsOrmInput(slotRow.Key) ? "ignored, ORM loaded" : null;
+		}
+		ormChk.Enabled = !orm;
+		if (injectorStatus != null)
+		{
+			injectorStatus.ForeColor = Theme.Current.TextMuted;
+			injectorStatus.Text = InjectorHint();
+		}
 	}
 
 	private void ClearInjector()
@@ -1240,10 +1241,35 @@ public partial class MainForm : Form
 			slotRow.Value.Clear();
 		}
 		shaderCombo.SelectedIndex = 0;
-		materialNameField.Value = "M_material";
+		materialNameField.Value = Settings.MaterialPrefix + "material";
 	}
 
-	private void ExportPreset()
+	private string InjectorHint()
+	{
+		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
+		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
+		string orm = slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : IsBlender && ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
+		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + "." + orm;
+	}
+
+	private void OnSoftwareChanged()
+	{
+		shaderCombo.Items.Clear();
+		if (IsBlender)
+		{
+			shaderCombo.Items.Add("Principled BSDF");
+		}
+		else
+		{
+			shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
+		}
+		shaderCombo.SelectedIndex = 0;
+		shaderCombo.Enabled = shaderCombo.Items.Count > 1;
+		UpdateOrmState();
+		LayoutInjectorPage();
+	}
+
+	private async void ExportPreset()
 	{
 		Dictionary<MapType, string> dictionary = CurrentMaps();
 		if (dictionary.Count == 0)
@@ -1251,16 +1277,56 @@ public partial class MainForm : Form
 			Notifier.Warning("Assign at least one texture map first.");
 			return;
 		}
-		string shaderType = ((shaderCombo.SelectedIndex != 1) ? "openPBRSurface" : "usdPreviewSurface");
+		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
+		string shaderType = (IsBlender ? MaterialPreset.ShaderPrincipled : ((shaderCombo.SelectedIndex != 1) ? MaterialPreset.ShaderOpenPBR : MaterialPreset.ShaderUSD));
 		string text = MaterialPreset.DeriveMaterialName(dictionary);
-		string message = text + " — exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary);
+		string message = text + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+		string ormPath = null;
+		if (OrmLoaded)
+		{
+			// A packed ORM was loaded: send it and drop the separate AO, Roughness and Metallic maps.
+			dictionary = MaterialPreset.WithoutOrmInputs(dictionary);
+		}
+		else if (IsBlender && ormChk.Checked)
+		{
+			if (MaterialPreset.HasOrmInputs(dictionary))
+			{
+				ormPath = MaterialPreset.OrmPath(dictionary, text);
+				if (!ConfirmReplace(new string[1] { ormPath }))
+				{
+					return;
+				}
+				Dictionary<MapType, string> inputs = dictionary;
+				injectBtn.Enabled = false;
+				try
+				{
+					await Task.Run(() => MaterialPreset.PackOrm(inputs, ormPath));
+				}
+				catch (Exception ex)
+				{
+					injectorStatus.ForeColor = Theme.Current.Danger;
+					injectorStatus.Text = "Packing ORM failed: " + ex.Message;
+					Notifier.Error("Couldn't pack the ORM texture: " + ex.Message);
+					return;
+				}
+				finally
+				{
+					injectBtn.Enabled = true;
+				}
+				dictionary = MaterialPreset.WithoutOrmInputs(dictionary);
+			}
+			else
+			{
+				Notifier.Info("No AO, Roughness or Metallic map to pack; exported without ORM.");
+			}
+		}
+		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary, software, ormPath);
 		try
 		{
-			string path = MaterialPreset.WriteAtomic(json);
+			string path = MaterialPreset.WriteAtomic(json, software);
 			injectorStatus.ForeColor = Theme.Current.TextMuted;
-			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path);
-			Notifier.Success("Exported the " + text + " preset.");
+			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path) + (ormPath == null ? "" : " and " + Path.GetFileName(ormPath));
+			Notifier.Success("Exported the " + text + " preset for " + (IsBlender ? "Blender." : "Maya."));
 		}
 		catch (Exception ex)
 		{
@@ -1302,7 +1368,7 @@ public partial class MainForm : Form
 		BackColor = current.AppBackground;
 		header.BackColor = current.Surface;
 		pageHost.BackColor = current.AppBackground;
-		Panel[] array = new Panel[6] { pagePack, pageUnpack, pageConvert, pageUtility, pageRenamer, pageInjector };
+		Panel[] array = new Panel[10] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector, pageSettings };
 		foreach (Panel panel in array)
 		{
 			panel.BackColor = current.AppBackground;
@@ -1314,9 +1380,13 @@ public partial class MainForm : Form
 		LayoutPackPage();
 		LayoutUnpackPage();
 		LayoutConvertPage();
+		LayoutAtlasPage();
+		LayoutValidatorPage();
+		LayoutBatchPage();
 		LayoutUtilityPage();
 		LayoutRenamerPage();
 		LayoutInjectorPage();
+		LayoutSettingsPage();
 		Invalidate(invalidateChildren: true);
 	}
 
@@ -1328,7 +1398,8 @@ public partial class MainForm : Form
 		}
 		foreach (Control control in c.Controls)
 		{
-			if (control is Label label && !(control is LinkLabel))
+			// Batch channel letters keep their channel colour.
+			if (control is Label label && !(control is LinkLabel) && label.Name != "bpChannel")
 			{
 				bool muted = label.Name.StartsWith("cap") || label == injectorStatus || label == renameStatus || label == cvStatus;
 				label.ForeColor = muted ? p.TextMuted : p.Text;

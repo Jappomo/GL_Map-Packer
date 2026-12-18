@@ -168,6 +168,7 @@ public class ChannelView : TitledCard
 			}
 		}
 		SaveFileDialog saveFileDialog = new SaveFileDialog();
+		saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 		try
 		{
 			saveFileDialog.Filter = "PNG|*.png|TGA|*.tga|TIFF|*.tif|Bitmap|*.bmp|JPEG|*.jpg";
@@ -182,6 +183,7 @@ public class ChannelView : TitledCard
 				{
 					ImageCore.Save(image, saveFileDialog.FileName, ImageCore.FormatFromExtension(saveFileDialog.FileName, ImageCore.OutputFormat.Png));
 					Notifier.Success("Saved " + Path.GetFileName(saveFileDialog.FileName));
+					MainForm.OpenOutputFolder(saveFileDialog.FileName);
 					return;
 				}
 				catch (Exception ex2)

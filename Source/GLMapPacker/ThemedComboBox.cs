@@ -64,6 +64,9 @@ public class ThemedComboBox : Control, IThemeable
 
 	public bool DroppedDown => popup != null && popup.Visible;
 
+	// Muted text shown while nothing is selected.
+	public string Placeholder { get; set; }
+
 	// Visible rows before the list scrolls.
 	public int MaxDropDownItems { get; set; }
 
@@ -219,7 +222,8 @@ public class ThemedComboBox : Control, IThemeable
 		GfxUtil.FillRounded(g, r, radius, fill);
 		GfxUtil.DrawRounded(g, r, radius, border, active ? Ui.S(1.4f) : 1f);
 		Rectangle tr = new Rectangle(Ui.S(10), 0, base.Width - Ui.S(36), base.Height);
-		TextRenderer.DrawText(g, Text, Font, tr, Enabled ? current.Text : current.TextMuted, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+		bool placeholder = selected < 0 && !string.IsNullOrEmpty(Placeholder);
+		TextRenderer.DrawText(g, placeholder ? Placeholder : Text, Font, tr, Enabled && !placeholder ? current.Text : current.TextMuted, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
 		float cx = base.Width - Ui.S(16);
 		float cy = base.Height / 2f;
 		float s = Ui.S(4f);

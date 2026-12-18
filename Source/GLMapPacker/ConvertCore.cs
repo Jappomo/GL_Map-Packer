@@ -13,7 +13,33 @@ public static class ConvertCore
 	{
 		NormalToHeight,
 		HeightToNormal,
-		HeightToAO
+		HeightToAO,
+		ColorToLuminance,
+		ColorToNormal,
+		NormalToAO
+	}
+
+	// How much of the albedo's tonal range becomes surface relief, for Base Color -> Normal.
+	public enum Detail
+	{
+		Fine,
+		Balanced,
+		Broad
+	}
+
+	// Weights for Base Color -> Luminance.
+	public enum LumaEquation
+	{
+		// ITU-R BT.709 / sRGB: 0.2126 R + 0.7152 G + 0.0722 B
+		Rec709,
+		// ITU-R BT.601: 0.299 R + 0.587 G + 0.114 B
+		Rec601,
+		// ITU-R BT.2020: 0.2627 R + 0.6780 G + 0.0593 B
+		Rec2020,
+		// (R + G + B) / 3
+		Average,
+		// CIE L* (perceptual lightness) from the BT.709 luminance
+		CieLightness
 	}
 
 	// How Normal -> Height joins up the texture.
@@ -25,6 +51,12 @@ public static class ConvertCore
 		Islands,
 		// UV islands and seams come from the low-poly model, so heights meet across seams.
 		Mesh
+	}
+
+	public enum AoSampling
+	{
+		Detailed,
+		Classic
 	}
 
 	public sealed class Settings
@@ -39,6 +71,8 @@ public static class ConvertCore
 		public UvMesh Mesh;
 
 		public float FlattenBroad;
+
+		public float DetailBoost = 1f;
 
 		public float HeightIntensity = 1f;
 
@@ -59,7 +93,7 @@ public static class ConvertCore
 		public bool DirectX;
 
 		// Height -> AO
-		public float AoRadius = 24f;
+		public float AoRadius = 32f;
 
 		public float AoDepth = 3f;
 
@@ -68,6 +102,26 @@ public static class ConvertCore
 		public float AoContrast = 1f;
 
 		public int AoDirections = 16;
+
+		// Dense puts more horizon samples close to each pixel (fine cavities) and keeps large radii
+		// from washing out; Classic spaces them evenly (the original look).
+		public AoSampling AoSampling = AoSampling.Detailed;
+
+		// Base Color -> Luminance
+		public LumaEquation Luma = LumaEquation.Rec709;
+
+		// Decode sRGB before weighting (true luminance), then encode the result back to sRGB.
+		public bool LumaLinear = true;
+
+		public bool LumaInvert;
+
+		// Stretch the result to the full 0..1 range.
+		public bool LumaAutoLevels;
+
+		// Base Color -> Normal (classic: albedo detail -> height -> Sobel)
+		public Detail ColorDetail = Detail.Balanced;
+
+		public float AiStrength = 1f;
 
 		public Settings Clone()
 		{
@@ -81,6 +135,9 @@ public static class ConvertCore
 		{
 			Mode.HeightToNormal => HeightToNormal(src, s, pxScale, progress),
 			Mode.HeightToAO => HeightToAO(src, s, pxScale, progress),
+			Mode.ColorToLuminance => ColorToLuminance(src, s, progress),
+			Mode.ColorToNormal => ColorToNormals(src, s, pxScale, progress),
+			Mode.NormalToAO => NormalToAO(src, s, pxScale, progress),
 			_ => NormalToHeight(src, s, pxScale, progress),
 		};
 	}
@@ -105,14 +162,17 @@ public static class ConvertCore
 				BoxBlur3(data, w, h, sigma, wrap: false, raw.Valid);
 			}
 		}
-		if (s.FlattenBroad > 0f)
+		if (s.FlattenBroad > 0f || s.DetailBoost != 1f)
 		{
-			// Detail-only height: subtract a wide blur, so broad ramps and bulges flatten out.
+			// Split into broad shape (a wide blur) and detail (the rest), then weight each:
+			// Flatten turns the broad part down, Detail boost turns the fine part up. Broad shapes
+			// otherwise take most of the output range and the detail looks soft next to them.
 			float[] broad = (float[])data.Clone();
 			BoxBlur3(broad, w, h, 0.05f * Math.Max(w, h), raw.Valid == null, raw.Valid);
+			float keep = 1f - s.FlattenBroad;
 			for (int i = 0; i < data.Length; i++)
 			{
-				data[i] -= s.FlattenBroad * broad[i];
+				data[i] = broad[i] * keep + (data[i] - broad[i]) * s.DetailBoost;
 			}
 		}
 		if (raw.Valid != null)
@@ -519,6 +579,7 @@ public static class ConvertCore
 		float depth = s.AoDepth * 0.01f * w;
 		int dirs = Math.Max(4, s.AoDirections);
 		int steps = dirs >= 32 ? 16 : (dirs >= 16 ? 12 : 8);
+		bool dense = s.AoSampling == AoSampling.Detailed;
 		float[] ao = new float[w * h];
 		int done = 0;
 		Parallel.For(0, h, y =>
@@ -540,7 +601,8 @@ public static class ConvertCore
 					float dirOcc = 0f;
 					for (int st = 0; st < steps; st++)
 					{
-						float t = radius * (st + jitterS) / steps;
+						float f = (st + jitterS) / steps;
+						float t = radius * (dense ? f * f : f);
 						if (t < 0.5f)
 						{
 							continue;
@@ -576,6 +638,188 @@ public static class ConvertCore
 		}
 		Report(progress, 100);
 		return dst;
+	}
+
+	// ---------------------------------------------------------------- Base Color -> Luminance
+
+	public static FloatImage ColorToLuminance(FloatImage src, Settings s, IProgress<int> progress)
+	{
+		int w = src.Width;
+		int h = src.Height;
+		int c = src.Channels;
+		float kr, kg, kb;
+		switch (s.Luma)
+		{
+		case LumaEquation.Rec601:
+			kr = 0.299f; kg = 0.587f; kb = 0.114f;
+			break;
+		case LumaEquation.Rec2020:
+			kr = 0.2627f; kg = 0.6780f; kb = 0.0593f;
+			break;
+		case LumaEquation.Average:
+			kr = kg = kb = 1f / 3f;
+			break;
+		default:
+			kr = 0.2126f; kg = 0.7152f; kb = 0.0722f;
+			break;
+		}
+		bool cie = s.Luma == LumaEquation.CieLightness;
+		// L* is defined on linear luminance, so it always decodes sRGB first.
+		bool linear = s.LumaLinear || cie;
+		FloatImage dst = new FloatImage(w, h, 1);
+		Parallel.For(0, h, y =>
+		{
+			for (int x = 0; x < w; x++)
+			{
+				int i = y * w + x;
+				int o = i * c;
+				float r = src.Data[o];
+				float g = c >= 3 ? src.Data[o + 1] : r;
+				float b = c >= 3 ? src.Data[o + 2] : r;
+				if (linear)
+				{
+					r = SrgbToLinear(r);
+					g = SrgbToLinear(g);
+					b = SrgbToLinear(b);
+				}
+				float v = kr * r + kg * g + kb * b;
+				if (cie)
+				{
+					float f = v > 216f / 24389f ? (float)Math.Pow(v, 1.0 / 3.0) : (24389f / 27f * v + 16f) / 116f;
+					v = (116f * f - 16f) / 100f;
+				}
+				else if (linear)
+				{
+					v = LinearToSrgb(v);
+				}
+				dst.Data[i] = v < 0f ? 0f : (v > 1f ? 1f : v);
+			}
+		});
+		Report(progress, 70);
+		float[] d = dst.Data;
+		if (s.LumaAutoLevels)
+		{
+			float lo = float.MaxValue;
+			float hi = float.MinValue;
+			foreach (float v in d)
+			{
+				lo = Math.Min(lo, v);
+				hi = Math.Max(hi, v);
+			}
+			float span = hi - lo;
+			if (span > 1e-6f)
+			{
+				for (int i = 0; i < d.Length; i++)
+				{
+					d[i] = (d[i] - lo) / span;
+				}
+			}
+		}
+		if (s.LumaInvert)
+		{
+			for (int i = 0; i < d.Length; i++)
+			{
+				d[i] = 1f - d[i];
+			}
+		}
+		Report(progress, 100);
+		return dst;
+	}
+
+	// Maps a step's 0..100 onto from..to of the overall progress, reporting synchronously.
+	public static IProgress<int> Span(IProgress<int> progress, int from, int to)
+	{
+		return progress == null ? null : new SpanProgress(progress, from, to);
+	}
+
+	private sealed class SpanProgress : IProgress<int>
+	{
+		private readonly IProgress<int> inner;
+
+		private readonly int from;
+
+		private readonly int to;
+
+		public SpanProgress(IProgress<int> inner, int from, int to)
+		{
+			this.inner = inner;
+			this.from = from;
+			this.to = to;
+		}
+
+		public void Report(int value)
+		{
+			inner.Report(from + (to - from) * value / 100);
+		}
+	}
+
+	public static float SrgbToLinear(float v)
+	{
+		return v <= 0.04045f ? v / 12.92f : (float)Math.Pow((v + 0.055f) / 1.055f, 2.4);
+	}
+
+	public static float LinearToSrgb(float v)
+	{
+		return v <= 0.0031308f ? v * 12.92f : 1.055f * (float)Math.Pow(v, 1.0 / 2.4) - 0.055f;
+	}
+
+	// ---------------------------------------------------------------- Base Color -> Normal (classic)
+
+	// Estimates a normal map from a colour image: take luminance as a relief height, high-pass it so broad
+	// albedo gradients don't become false slopes, then run the same Sobel as Height -> Normal. Works well
+	// on tiling surface textures (brick, stone, wood, fabric), where the relief is mostly local detail.
+	public static FloatImage ColorToNormals(FloatImage src, Settings s, double pxScale, IProgress<int> progress)
+	{
+		int w = src.Width, h = src.Height;
+		FloatImage gray = src.ToGray();
+		float[] ht = gray.Data;
+
+		// High-pass: subtract a large-scale blur so only relief (not flat colour shifts) drives the normals.
+		// The blur is computed on a small proxy and scaled back up, so the cost is independent of resolution.
+		float frac = s.ColorDetail switch { Detail.Fine => 0.03f, Detail.Broad => 0.18f, _ => 0.08f };
+		int side = Math.Max(w, h);
+		int proxy = Math.Min(side, 256);
+		if (side > 2)
+		{
+			int pw = Math.Max(1, w * proxy / side);
+			int ph = Math.Max(1, h * proxy / side);
+			FloatImage small = gray.Resize(pw, ph);
+			GaussianBlur(small.Data, pw, ph, frac * proxy);
+			FloatImage big = small.Resize(w, h);
+			for (int i = 0; i < ht.Length; i++)
+			{
+				ht[i] = 0.5f + (ht[i] - big.Data[i]);
+			}
+		}
+		Report(progress, 45);
+
+		Settings hs = new Settings
+		{
+			Mode = Mode.HeightToNormal,
+			NormalStrength = s.AiStrength * 2f,
+			NormalSmoothing = 0f,
+			InvertHeight = false,
+			DirectX = s.DirectX
+		};
+		return HeightToNormal(gray, hs, pxScale, Span(progress, 45, 100));
+	}
+
+	// ---------------------------------------------------------------- Normal -> AO
+
+	// Integrates the normal map into a height field (tileable, neutral shaping), then runs the same HBAO
+	// as Height -> AO on it.
+	public static FloatImage NormalToAO(FloatImage src, Settings s, double pxScale, IProgress<int> progress)
+	{
+		Settings hs = new Settings
+		{
+			Mode = Mode.NormalToHeight,
+			Integration = Integration.Tileable,
+			DirectX = s.DirectX
+		};
+		IProgress<int> first = Span(progress, 0, 40);
+		FloatImage height = NormalToHeight(src, hs, pxScale, first);
+		IProgress<int> second = Span(progress, 40, 100);
+		return HeightToAO(height, s, pxScale, second);
 	}
 
 	// ---------------------------------------------------------------- helpers

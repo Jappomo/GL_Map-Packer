@@ -14,10 +14,21 @@ internal static class Ui
 	// Screen DPI / 96. All layout numbers in the app are written at 96 DPI and go through S().
 	public static float Scale { get; private set; } = 1f;
 
-	public static void Init()
+	// Screen DPI / 96, before the user's UI scale is applied.
+	public static float SystemScale { get; private set; } = 1f;
+
+	// Fonts are sized in points, which Windows already scales for DPI; a custom UI scale scales them by the rest.
+	private static float fontFactor = 1f;
+
+	// percent: 0 follows the screen DPI, otherwise a fixed scale such as 125.
+	public static void Init(int percent = 0)
 	{
-		using Graphics g = Graphics.FromHwnd(IntPtr.Zero);
-		Scale = Math.Max(1f, g.DpiX / 96f);
+		using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+		{
+			SystemScale = Math.Max(1f, g.DpiX / 96f);
+		}
+		Scale = percent > 0 ? percent / 100f : SystemScale;
+		fontFactor = Scale / SystemScale;
 	}
 
 	public static int S(int v)
@@ -41,7 +52,8 @@ internal static class Ui
 		string key = size + (semibold ? "sb" : "") + (int)style;
 		if (!fonts.TryGetValue(key, out var f))
 		{
-			f = semibold ? new Font("Segoe UI Semibold", size, style | FontStyle.Bold) : new Font("Segoe UI", size, style);
+			float pt = size * fontFactor;
+			f = semibold ? new Font("Segoe UI Semibold", pt, style | FontStyle.Bold) : new Font("Segoe UI", pt, style);
 			fonts[key] = f;
 		}
 		return f;

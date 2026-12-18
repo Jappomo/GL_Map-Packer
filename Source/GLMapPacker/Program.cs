@@ -8,10 +8,11 @@ internal static class Program
 	[STAThread]
 	private static void Main()
 	{
-		Ui.Init();
+		Settings.Load();
+		Ui.Init(Settings.UiScale);
 		Application.EnableVisualStyles();
 		Application.SetCompatibleTextRenderingDefault(defaultValue: false);
-		Theme.Set(dark: true);
+		Theme.ApplySettings();
 		Application.Run(new MainForm());
 	}
 }

@@ -16,7 +16,30 @@ public class MapSlotRow : Control, IThemeable
 
 	public string FilePath { get; private set; }
 
+	// Set when another slot overrides this one (an ORM map replaces AO, Roughness and Metallic):
+	// the row is drawn muted with this note, and its file is kept but not exported.
+	private string ignoredNote;
+
+	public string IgnoredNote
+	{
+		get
+		{
+			return ignoredNote;
+		}
+		set
+		{
+			if (ignoredNote != value)
+			{
+				ignoredNote = value;
+				Invalidate();
+			}
+		}
+	}
+
 	public event EventHandler Changed;
+
+	// Several files dropped on this row: the page sorts them into the slots by suffix.
+	public event Action<string[]> MultipleDropped;
 
 	public MapSlotRow(MapType slot)
 	{
@@ -85,7 +108,14 @@ public class MapSlotRow : Control, IThemeable
 		dragHover = false;
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] array && array.Length > 0)
 		{
-			SetPath(array[0]);
+			if (array.Length > 1 && this.MultipleDropped != null)
+			{
+				this.MultipleDropped(array);
+			}
+			else
+			{
+				SetPath(array[0]);
+			}
 		}
 		Invalidate();
 	}
@@ -103,7 +133,8 @@ public class MapSlotRow : Control, IThemeable
 		graphics.SmoothingMode = SmoothingMode.AntiAlias;
 		graphics.Clear(GfxUtil.ResolveBack(this));
 		int num = Ui.S(130);
-		TextRenderer.DrawText(graphics, MaterialPreset.Label(Slot), Ui.Font(9.5f, semibold: true), new Rectangle(0, 0, num - Ui.S(8), base.Height), current.Text, TextFormatFlags.VerticalCenter);
+		bool ignored = !string.IsNullOrEmpty(ignoredNote);
+		TextRenderer.DrawText(graphics, MaterialPreset.Label(Slot), Ui.Font(9.5f, semibold: true), new Rectangle(0, 0, num - Ui.S(8), base.Height), ignored ? current.TextMuted : current.Text, TextFormatFlags.VerticalCenter);
 		int num2 = num;
 		int num3 = base.Width;
 		Rectangle r = new Rectangle(num2, Ui.S(4), num3 - num2 - 1, base.Height - Ui.S(8));
@@ -131,7 +162,11 @@ public class MapSlotRow : Control, IThemeable
 			}
 		}
 		string text = ((!flag) ? "drop a texture here" : Path.GetFileName(FilePath));
-		Color foreColor = ((!flag) ? current.TextMuted : current.Text);
+		Color foreColor = ((!flag || ignored) ? current.TextMuted : current.Text);
+		if (ignored)
+		{
+			text = (flag ? text + "   (" + ignoredNote + ")" : ignoredNote);
+		}
 		Rectangle bounds = new Rectangle(r.X + Ui.S(12), r.Y, r.Width - Ui.S(24) - (flag ? clearBtn.Width : 0), r.Height);
 		TextRenderer.DrawText(graphics, text, Ui.Body, bounds, foreColor, TextFormatFlags.PathEllipsis | TextFormatFlags.VerticalCenter);
 	}

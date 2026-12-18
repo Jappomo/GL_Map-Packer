@@ -1,12 +1,14 @@
 using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace GLMapPacker;
 
-// "Convert" tab: Normal -> Height, Height -> Normal and Height -> AO, with a live preview and 16-bit PNG output.
+// "Convert" tab: Normal -> Height, Height -> Normal, Height -> AO, Base Color -> Luminance, Base Color -> Normal
+// and Normal -> AO, with a live preview and 16-bit PNG output.
 public partial class MainForm
 {
 	private const int CvPreviewSide = 512;
@@ -51,6 +53,8 @@ public partial class MainForm
 
 	private ThemedSlider cvFlatten;
 
+	private ThemedSlider cvDetailBoost;
+
 	private ThemedComboBox cvIntegrationCombo;
 
 	private Label cvCapN2HFormat;
@@ -88,7 +92,36 @@ public partial class MainForm
 
 	private ThemedComboBox cvAoQualityCombo;
 
+	private ThemedComboBox cvAoSamplingCombo;
+
 	private ThemedComboBox cvResolutionCombo;
+
+	// Base Color -> Luminance
+	private Panel cvPanelLum;
+
+	private ThemedComboBox cvLumCombo;
+
+	private Label cvLumFormula;
+
+	private ThemedCheckBox cvLumLinearChk;
+
+	private ThemedCheckBox cvLumAutoChk;
+
+	private ThemedCheckBox cvLumInvertChk;
+
+	// Base Color -> Normal (classic estimator)
+	private Panel cvPanelAI;
+
+	private ThemedComboBox cvDetailCombo;
+
+	private ThemedSlider cvAiStrength;
+
+	private ThemedComboBox cvAiFormatCombo;
+
+	// Normal -> AO: the normal format, above the shared AO settings.
+	private Panel cvPanelN2AO;
+
+	private ThemedComboBox cvN2AOFormatCombo;
 
 	// 8-bit / 16-bit PNG output; follows the loaded file, click to override.
 	private SegmentedToggle cvBitToggle;
@@ -150,7 +183,7 @@ public partial class MainForm
 		{
 			Width = CvColumnWidth
 		};
-		cvModeCombo.Items.AddRange(new object[3] { "Normal → Height", "Height → Normal (Sobel)", "Height → Ambient Occlusion (HBAO)" });
+		cvModeCombo.Items.AddRange(new object[6] { "Normal → Height", "Height → Normal (Sobel)", "Height → Ambient Occlusion (HBAO)", "Base Color → Luminance", "Base Color → Normal", "Normal → Ambient Occlusion" });
 		cvModeCombo.SelectedIndex = 0;
 		cvModeCombo.SelectedIndexChanged += delegate
 		{
@@ -162,7 +195,8 @@ public partial class MainForm
 		cvBaseline = CvSlider("Mid-point baseline", 0.0, 1.0, 0.5, 2);
 		cvContrast = CvSlider("Contrast", -1.0, 1.0, 0.0, 2);
 		cvBlur = CvSlider("Surface blur", 0.0, 20.0, 0.0, 1, " px");
-		cvFlatten = CvSlider("Flatten broad shapes", 0.0, 100.0, 0.0, 0, "%");
+		cvFlatten = CvSlider("Flatten broad", 0.0, 100.0, 0.0, 0, "%");
+		cvDetailBoost = CvSlider("Detail boost", 1.0, 4.0, 1.0, 2, "×");
 		cvN2HFormatCombo = CvYCombo();
 		cvCapN2HFormat = CvLabel("N2HFmt", "Normal map format");
 		cvCapIntegration = CvLabel("Integration", "Integration");
@@ -203,7 +237,7 @@ public partial class MainForm
 		{
 			BackColor = Color.Transparent
 		};
-		cvPanelN2H.Controls.AddRange(new Control[13] { cvIntensity, cvBaseline, cvContrast, cvBlur, cvFlatten, cvCapN2HFormat, cvN2HFormatCombo, cvCapIntegration, cvIntegrationCombo, cvCapSourceFile, cvMaskBox, cvMeshBox, cvIntegrationHint });
+		cvPanelN2H.Controls.AddRange(new Control[14] { cvIntensity, cvBaseline, cvContrast, cvBlur, cvFlatten, cvDetailBoost, cvCapN2HFormat, cvN2HFormatCombo, cvCapIntegration, cvIntegrationCombo, cvCapSourceFile, cvMaskBox, cvMeshBox, cvIntegrationHint });
 		LayoutN2HPanel();
 		cvStrength = CvSlider("Strength", 0.0, 20.0, 2.0, 2);
 		cvSmoothing = CvSlider("Smoothing", 0.0, 10.0, 0.0, 1, " px");
@@ -218,7 +252,7 @@ public partial class MainForm
 			QueueConvertPreview();
 		};
 		cvPanelH2N = CvModePanel(cvStrength, cvSmoothing, CvLabel("H2NFmt", "Normal map format"), cvH2NFormatCombo, cvInvertChk);
-		cvAoRadius = CvSlider("Radius", 1.0, 128.0, 24.0, 0, " px");
+		cvAoRadius = CvSlider("Radius", 1.0, 128.0, 32.0, 0, " px");
 		cvAoDepth = CvSlider("Height depth", 0.0, 20.0, 3.0, 2);
 		cvAoIntensity = CvSlider("Intensity", 0.0, 3.0, 1.0, 2);
 		cvAoContrast = CvSlider("Contrast", 0.2, 4.0, 1.0, 2);
@@ -232,10 +266,24 @@ public partial class MainForm
 		{
 			QueueConvertPreview();
 		};
-		cvPanelAO = CvModePanel(cvAoRadius, cvAoDepth, cvAoIntensity, cvAoContrast, CvLabel("AoQ", "Quality"), cvAoQualityCombo);
+		cvAoSamplingCombo = new ThemedComboBox
+		{
+			Width = CvColumnWidth
+		};
+		cvAoSamplingCombo.Items.AddRange(new object[2] { "Detailed (dense near each pixel)", "Classic (even spacing)" });
+		cvAoSamplingCombo.SelectedIndex = 0;
+		cvAoSamplingCombo.SelectedIndexChanged += delegate
+		{
+			QueueConvertPreview();
+		};
+		cvPanelAO = CvModePanel(cvAoRadius, cvAoDepth, cvAoIntensity, cvAoContrast, CvLabel("AoS", "Sampling"), cvAoSamplingCombo, CvLabel("AoQ", "Quality"), cvAoQualityCombo);
+		BuildConvertExtraPanels();
 		cvSettingsCard.Controls.Add(cvPanelN2H);
 		cvSettingsCard.Controls.Add(cvPanelH2N);
 		cvSettingsCard.Controls.Add(cvPanelAO);
+		cvSettingsCard.Controls.Add(cvPanelLum);
+		cvSettingsCard.Controls.Add(cvPanelAI);
+		cvSettingsCard.Controls.Add(cvPanelN2AO);
 		cvCapRes = CvLabel("Res", "Output resolution");
 		cvOutputCard.Controls.Add(cvCapRes);
 		cvResolutionCombo = new ThemedComboBox
@@ -247,7 +295,7 @@ public partial class MainForm
 		{
 			cvResolutionCombo.Items.Add(r + " px");
 		}
-		cvResolutionCombo.SelectedIndex = 0;
+		cvResolutionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(Settings.ResolutionOptions, Settings.ConvertResolution));
 		cvResolutionCombo.SelectedIndexChanged += delegate
 		{
 			UpdateConvertStatus();
@@ -261,7 +309,7 @@ public partial class MainForm
 			Options = new string[2] { "8-bit", "16-bit" },
 			Width = Ui.S(122)
 		};
-		cvBitToggle.SelectedIndex = 1;
+		cvBitToggle.SelectedIndex = Settings.Png16 ? 1 : 0;
 		cvBitToggle.SelectedIndexChanged += delegate
 		{
 			UpdateConvertStatus();
@@ -339,7 +387,7 @@ public partial class MainForm
 			Width = CvColumnWidth
 		};
 		combo.Items.AddRange(new object[2] { "OpenGL (Y+)", "DirectX (Y-)" });
-		combo.SelectedIndex = 0;
+		combo.SelectedIndex = Settings.DirectX ? 1 : 0;
 		combo.SelectedIndexChanged += delegate
 		{
 			QueueConvertPreview();
@@ -360,7 +408,8 @@ public partial class MainForm
 		{
 			c.Location = new Point(0, y);
 			panel.Controls.Add(c);
-			y += (c is Label) ? Ui.S(20) : (c.Height + Ui.S(10));
+			// Captions sit tight above their control; fixed-size hint labels take their own height.
+			y += (c is Label l && l.AutoSize) ? Ui.S(20) : (c.Height + Ui.S(10));
 		}
 		panel.Size = new Size(CvColumnWidth, y);
 		return panel;
@@ -372,14 +421,20 @@ public partial class MainForm
 	{
 		int width = cvPanelN2H.Width;
 		int y = 0;
-		foreach (ThemedSlider slider in new ThemedSlider[5] { cvIntensity, cvBaseline, cvContrast, cvBlur, cvFlatten })
+		foreach (ThemedSlider slider in new ThemedSlider[4] { cvIntensity, cvBaseline, cvContrast, cvBlur })
 		{
 			slider.Location = new Point(0, y);
 			slider.Width = width;
 			y += slider.Height + Ui.S(4);
 		}
-		y += Ui.S(4);
-		int half = (width - Ui.S(8)) / 2;
+		// Broad shape and detail amounts share a row.
+		int half = (width - Ui.S(16)) / 2;
+		cvFlatten.Location = new Point(0, y);
+		cvFlatten.Width = half;
+		cvDetailBoost.Location = new Point(half + Ui.S(16), y);
+		cvDetailBoost.Width = width - half - Ui.S(16);
+		y += cvFlatten.Height + Ui.S(8);
+		half = (width - Ui.S(8)) / 2;
 		cvCapN2HFormat.Location = new Point(0, y);
 		cvCapIntegration.Location = new Point(half + Ui.S(8), y);
 		cvN2HFormatCombo.Location = new Point(0, y + Ui.S(20));
@@ -477,7 +532,17 @@ public partial class MainForm
 		int mode = cvModeCombo.SelectedIndex;
 		cvPanelN2H.Visible = mode == 0;
 		cvPanelH2N.Visible = mode == 1;
-		cvPanelAO.Visible = mode == 2;
+		cvPanelAO.Visible = mode == 2 || mode == 5;
+		cvPanelLum.Visible = mode == 3;
+		cvPanelAI.Visible = mode == 4;
+		cvPanelN2AO.Visible = mode == 5;
+		cvPreview.EmptyText = mode switch
+		{
+			0 or 5 => "Drop a normal map",
+			3 or 4 => "Drop a base color map",
+			_ => "Drop a height map",
+		};
+		LayoutConvertPage();
 	}
 
 	private void LayoutConvertPage()
@@ -497,7 +562,7 @@ public partial class MainForm
 		cvPanelN2H.Location = new Point(Pad, y + Ui.S(4));
 		cvPanelN2H.Width = inner;
 		LayoutN2HPanel();
-		foreach (Panel p in new Panel[2] { cvPanelH2N, cvPanelAO })
+		foreach (Panel p in new Panel[5] { cvPanelH2N, cvPanelAO, cvPanelLum, cvPanelAI, cvPanelN2AO })
 		{
 			p.Location = new Point(Pad, y + Ui.S(4));
 			p.Width = inner;
@@ -505,6 +570,11 @@ public partial class MainForm
 			{
 				c.Width = inner;
 			}
+		}
+		// Normal -> AO stacks its format choice above the shared AO settings.
+		if (cvModeCombo.SelectedIndex == 5)
+		{
+			cvPanelAO.Top = cvPanelN2AO.Bottom;
 		}
 		int px = side + Gap;
 		int pw = width - px;
@@ -575,12 +645,20 @@ public partial class MainForm
 	private void GuessConvertMode(string path)
 	{
 		string name = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-		bool looksNormal = name.Contains("normal") || name.EndsWith("_n") || name.EndsWith("_nrm") || name.EndsWith("_nor");
-		if (looksNormal && cvModeCombo.SelectedIndex != 0)
+		bool looksNormal = name.Contains("normal") || Settings.SuffixList(Settings.MapKind.Normal).Any(sfx => name.EndsWith(sfx.ToLowerInvariant()));
+		bool looksColor = name.Contains("basecolor") || name.Contains("albedo") || name.Contains("diffuse") || Settings.SuffixList(Settings.MapKind.Albedo).Any(sfx => name.EndsWith(sfx.ToLowerInvariant()));
+		int mode = cvModeCombo.SelectedIndex;
+		bool normalMode = mode == 0 || mode == 5;
+		bool colorMode = mode == 3 || mode == 4;
+		if (looksNormal && !normalMode)
 		{
 			cvModeCombo.SelectedIndex = 0;
 		}
-		else if (!looksNormal && cvModeCombo.SelectedIndex == 0)
+		else if (looksColor && !colorMode)
+		{
+			cvModeCombo.SelectedIndex = 3;
+		}
+		else if (!looksNormal && !looksColor && (normalMode || colorMode))
 		{
 			cvModeCombo.SelectedIndex = 1;
 		}
@@ -614,6 +692,9 @@ public partial class MainForm
 		{
 			1 => ConvertCore.Mode.HeightToNormal,
 			2 => ConvertCore.Mode.HeightToAO,
+			3 => ConvertCore.Mode.ColorToLuminance,
+			4 => ConvertCore.Mode.ColorToNormal,
+			5 => ConvertCore.Mode.NormalToAO,
 			_ => ConvertCore.Mode.NormalToHeight,
 		};
 		s.HeightIntensity = (float)cvIntensity.Value;
@@ -621,6 +702,7 @@ public partial class MainForm
 		s.Contrast = (float)cvContrast.Value;
 		s.SurfaceBlur = (float)cvBlur.Value;
 		s.FlattenBroad = (float)(cvFlatten.Value / 100.0);
+		s.DetailBoost = (float)cvDetailBoost.Value;
 		s.Integration = cvIntegrationCombo.SelectedIndex switch
 		{
 			1 => ConvertCore.Integration.Islands,
@@ -632,11 +714,25 @@ public partial class MainForm
 		s.NormalStrength = (float)cvStrength.Value;
 		s.NormalSmoothing = (float)cvSmoothing.Value;
 		s.InvertHeight = cvInvertChk.Checked;
-		s.DirectX = (s.Mode == ConvertCore.Mode.NormalToHeight ? cvN2HFormatCombo : cvH2NFormatCombo).SelectedIndex == 1;
+		ThemedComboBox format = s.Mode switch
+		{
+			ConvertCore.Mode.NormalToHeight => cvN2HFormatCombo,
+			ConvertCore.Mode.ColorToNormal => cvAiFormatCombo,
+			ConvertCore.Mode.NormalToAO => cvN2AOFormatCombo,
+			_ => cvH2NFormatCombo,
+		};
+		s.DirectX = format.SelectedIndex == 1;
+		s.Luma = (ConvertCore.LumaEquation)Math.Max(0, cvLumCombo.SelectedIndex);
+		s.LumaLinear = cvLumLinearChk.Checked;
+		s.LumaAutoLevels = cvLumAutoChk.Checked;
+		s.LumaInvert = cvLumInvertChk.Checked;
+		s.ColorDetail = (ConvertCore.Detail)Math.Max(0, cvDetailCombo.SelectedIndex);
+		s.AiStrength = (float)cvAiStrength.Value;
 		s.AoRadius = (float)cvAoRadius.Value;
 		s.AoDepth = (float)cvAoDepth.Value;
 		s.AoIntensity = (float)cvAoIntensity.Value;
 		s.AoContrast = (float)cvAoContrast.Value;
+		s.AoSampling = cvAoSamplingCombo.SelectedIndex == 1 ? ConvertCore.AoSampling.Classic : ConvertCore.AoSampling.Detailed;
 		s.AoDirections = cvAoQualityCombo.SelectedIndex switch
 		{
 			0 => 8,
@@ -704,6 +800,7 @@ public partial class MainForm
 		}
 		catch (Exception ex)
 		{
+			UpdateConvertStatus();
 			Notifier.Error("Preview failed: " + ex.Message);
 		}
 	}
@@ -717,13 +814,15 @@ public partial class MainForm
 		ConvertCore.Settings settings = CurrentConvertSettings();
 		string suffix = settings.Mode switch
 		{
-			ConvertCore.Mode.HeightToNormal => "_normal",
-			ConvertCore.Mode.HeightToAO => "_ao",
-			_ => "_height",
+			ConvertCore.Mode.HeightToNormal or ConvertCore.Mode.ColorToNormal => Settings.Primary(Settings.MapKind.Normal),
+			ConvertCore.Mode.HeightToAO or ConvertCore.Mode.NormalToAO => Settings.Primary(Settings.MapKind.AO),
+			ConvertCore.Mode.ColorToLuminance => "_Luminance",
+			_ => Settings.Primary(Settings.MapKind.Height),
 		};
 		string path;
 		using (SaveFileDialog saveFileDialog = new SaveFileDialog())
 		{
+			saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 			saveFileDialog.Filter = "PNG|*.png";
 			saveFileDialog.FileName = Path.GetFileNameWithoutExtension(cvPath) + suffix + ".png";
 			saveFileDialog.InitialDirectory = Path.GetDirectoryName(cvPath);
@@ -752,6 +851,7 @@ public partial class MainForm
 				PngIO.Write(path, result, sixteen);
 			});
 			Notifier.Success("Saved " + Path.GetFileName(path) + " (" + outSize.Width + "×" + outSize.Height + ", " + (sixteen ? "16" : "8") + "-bit)");
+			OpenOutputFolder(path);
 		}
 		catch (Exception ex)
 		{
@@ -764,5 +864,100 @@ public partial class MainForm
 			cvLoadBtn.Enabled = true;
 			cvProgress.Value = 0;
 		}
+	}
+
+	private void BuildConvertExtraPanels()
+	{
+		// Base Color -> Luminance
+		cvLumCombo = new ThemedComboBox
+		{
+			Width = CvColumnWidth
+		};
+		cvLumCombo.Items.AddRange(new object[5] { "Rec. 709 / sRGB", "Rec. 601", "Rec. 2020", "Average", "CIE L* (perceptual)" });
+		cvLumCombo.SelectedIndex = 0;
+		cvLumFormula = new Label
+		{
+			Name = "capCvLumFormula",
+			AutoSize = false,
+			Font = Ui.Small,
+			Size = new Size(CvColumnWidth, Ui.S(20))
+		};
+		cvLumLinearChk = new ThemedCheckBox
+		{
+			Text = "Linear light (decode sRGB first)",
+			Width = CvColumnWidth,
+			Checked = true
+		};
+		cvLumAutoChk = new ThemedCheckBox
+		{
+			Text = "Stretch to full range (auto levels)",
+			Width = CvColumnWidth
+		};
+		cvLumInvertChk = new ThemedCheckBox
+		{
+			Text = "Invert",
+			Width = CvColumnWidth
+		};
+		Label lumHint = new Label
+		{
+			Name = "capCvLumHint",
+			AutoSize = false,
+			Font = Ui.Small,
+			Text = "Linear light gives true luminance; off, the weights apply to the sRGB values (luma). Saved as a grayscale map.",
+			Size = new Size(CvColumnWidth, Ui.S(48))
+		};
+		cvLumCombo.SelectedIndexChanged += delegate
+		{
+			UpdateLumaFormula();
+			QueueConvertPreview();
+		};
+		foreach (ThemedCheckBox chk in new ThemedCheckBox[3] { cvLumLinearChk, cvLumAutoChk, cvLumInvertChk })
+		{
+			chk.CheckedChanged += delegate
+			{
+				QueueConvertPreview();
+			};
+		}
+		cvPanelLum = CvModePanel(CvLabel("Luma", "Luminance equation"), cvLumCombo, cvLumFormula, cvLumLinearChk, cvLumAutoChk, cvLumInvertChk, lumHint);
+		UpdateLumaFormula();
+		// Base Color -> Normal (classic estimator)
+		cvDetailCombo = new ThemedComboBox
+		{
+			Width = CvColumnWidth
+		};
+		cvDetailCombo.Items.AddRange(new object[3] { "Fine detail", "Balanced", "Broad relief" });
+		cvDetailCombo.SelectedIndex = 1;
+		cvDetailCombo.SelectedIndexChanged += delegate
+		{
+			QueueConvertPreview();
+		};
+		cvAiStrength = CvSlider("Strength", 0.0, 3.0, 1.0, 2);
+		cvAiFormatCombo = CvYCombo();
+		Label cvAiHint = new Label
+		{
+			Name = "capCvAiHint",
+			AutoSize = false,
+			Font = Ui.Small,
+			Size = new Size(CvColumnWidth, Ui.S(60)),
+			Text = "Estimates a normal map from the colour image's detail. Best on surface textures (brick, stone, wood, fabric). Raise Detail to Broad for more relief, Strength for deeper slopes."
+		};
+		cvPanelAI = CvModePanel(CvLabel("Detail", "Relief detail"), cvDetailCombo, cvAiStrength, CvLabel("AiFmt", "Normal map format"), cvAiFormatCombo, cvAiHint);
+		// Normal -> AO
+		cvN2AOFormatCombo = CvYCombo();
+		cvPanelN2AO = CvModePanel(CvLabel("N2AOFmt", "Normal map format"), cvN2AOFormatCombo);
+	}
+
+	private void UpdateLumaFormula()
+	{
+		cvLumFormula.Text = cvLumCombo.SelectedIndex switch
+		{
+			1 => "Y = 0.299 R + 0.587 G + 0.114 B",
+			2 => "Y = 0.2627 R + 0.6780 G + 0.0593 B",
+			3 => "Y = (R + G + B) / 3",
+			4 => "L* = 116 f(Y) - 16, from Rec. 709 Y",
+			_ => "Y = 0.2126 R + 0.7152 G + 0.0722 B",
+		};
+		// L* always works on linear values.
+		cvLumLinearChk.Enabled = cvLumCombo.SelectedIndex != 4;
 	}
 }
