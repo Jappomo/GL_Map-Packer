@@ -88,9 +88,7 @@ public partial class MainForm
 
 	private ThemedComboBox utilMethodCombo;
 
-	private Label utilAiStatus;
-
-	private FlatButton utilAiDownloadBtn;
+	private Label utilMethodHint;
 
 	// Fill alpha
 	private Panel utilPanelAlpha;
@@ -261,30 +259,20 @@ public partial class MainForm
 		};
 		capUtilMethod = Caption("Method");
 		utilMethodCombo = new ThemedComboBox();
-		utilMethodCombo.Items.AddRange(new object[3] { "AI (DeepBump)", "Sharp (Lanczos)", "Smooth" });
+		utilMethodCombo.Items.AddRange(new object[2] { "Sharp (Lanczos)", "Smooth" });
 		utilMethodCombo.SelectedIndex = 0;
 		utilMethodCombo.SelectedIndexChanged += delegate
 		{
-			UpdateUtilAiStatus();
+			UpdateUtilMethodHint();
 			LayoutUtilityPage();
 		};
-		utilAiStatus = new Label
+		utilMethodHint = new Label
 		{
-			Name = "capUtilAiStatus",
+			Name = "capUtilMethodHint",
 			AutoSize = false,
 			Font = Ui.Small
 		};
-		utilAiDownloadBtn = new FlatButton
-		{
-			Text = "Download model (" + DeepBump.SizeText(DeepBump.Model.Upscale) + ")",
-			Role = FlatButton.ButtonRole.Secondary
-		};
-		utilAiDownloadBtn.Click += async delegate
-		{
-			await DownloadAiModel(DeepBump.Model.Upscale, utilProgress);
-			LayoutUtilityPage();
-		};
-		utilPanelUpscale = UtilPanel(capUtilFactor, utilFactorToggle, capUtilMethod, utilMethodCombo, utilAiStatus, utilAiDownloadBtn);
+		utilPanelUpscale = UtilPanel(capUtilFactor, utilFactorToggle, capUtilMethod, utilMethodCombo, utilMethodHint);
 		utilAlphaSlider = new ThemedSlider("Alpha", 0.0, 1.0, 1.0, 2)
 		{
 			Step = 0.05
@@ -297,7 +285,7 @@ public partial class MainForm
 			Text = "Steps of 5%: 0 is fully transparent, 1 fully opaque. Replaces the alpha channel; save as PNG, TGA or TIFF to keep it."
 		};
 		utilPanelAlpha = UtilPanel(utilAlphaSlider, utilAlphaHint);
-		UpdateUtilAiStatus();
+		UpdateUtilMethodHint();
 	}
 
 	private void FillUtilOps()
@@ -393,12 +381,9 @@ public partial class MainForm
 		// Upscale: factor and method share a row.
 		Stack(capUtilFactor, utilFactorToggle, 0, 0, half);
 		y = Stack(capUtilMethod, utilMethodCombo, half + gap, 0, w - half - gap) - Ui.S(6);
-		utilAiStatus.Location = new Point(0, y);
-		utilAiStatus.Size = new Size(w, Ui.S(48));
-		y = utilAiStatus.Bottom + Ui.S(4);
-		utilAiDownloadBtn.Location = new Point(0, y);
-		utilAiDownloadBtn.Width = w;
-		utilPanelUpscale.Height = utilAiDownloadBtn.Visible ? utilAiDownloadBtn.Bottom : utilAiStatus.Bottom;
+		utilMethodHint.Location = new Point(0, y);
+		utilMethodHint.Size = new Size(w, Ui.S(48));
+		utilPanelUpscale.Height = utilMethodHint.Bottom;
 		// Fill alpha
 		utilAlphaSlider.Bounds = new Rectangle(0, 0, w, utilAlphaSlider.Height);
 		utilAlphaHint.Location = new Point(0, utilAlphaSlider.Bottom + Ui.S(6));
@@ -406,33 +391,15 @@ public partial class MainForm
 		utilPanelAlpha.Height = utilAlphaHint.Bottom;
 	}
 
-	private void UpdateUtilAiStatus()
+	private void UpdateUtilMethodHint()
 	{
-		if (utilAiStatus == null)
+		if (utilMethodHint == null)
 		{
 			return;
 		}
-		int method = utilMethodCombo.SelectedIndex;
-		bool runtime = DeepBump.PluginAvailable;
-		bool model = DeepBump.IsInstalled(DeepBump.Model.Upscale);
-		if (method != 0)
-		{
-			utilAiStatus.Text = method == 1 ? "Lanczos filter: crisp edges, no new detail." : "Smooth filter: soft, no ringing.";
-		}
-		else if (!runtime)
-		{
-			utilAiStatus.Text = "The DeepBump plug-in isn't installed. It ships in the DeepBump folder of the release zip (a separate GPL-3.0 program), next to GLMapPacker.exe.";
-		}
-		else if (!model)
-		{
-			utilAiStatus.Text = "The DeepBump plug-in needs its upscale model (" + DeepBump.SizeText(DeepBump.Model.Upscale) + ", by Hugo Tini, GPL-3.0), downloaded once from GitHub.";
-		}
-		else
-		{
-			utilAiStatus.Text = "DeepBump adds detail while enlarging (color maps work best). Images up to " + DeepBump.MaxUpscaleInput + " px.";
-		}
-		utilAiDownloadBtn.Visible = method == 0 && runtime && !model;
-		utilAiDownloadBtn.Enabled = !cvAiDownloading;
+		utilMethodHint.Text = utilMethodCombo.SelectedIndex == 0
+			? "Lanczos filter: crisp edges, no new detail."
+			: "Smooth filter: soft, no ringing.";
 	}
 
 	// ---------------------------------------------------------------- Resize fields
@@ -595,36 +562,13 @@ public partial class MainForm
 			int method = utilMethodCombo.SelectedIndex;
 			int ow = utilImage.Width * factor;
 			int oh = utilImage.Height * factor;
-			if (method == 0)
+			if (Math.Max(ow, oh) > EditSize.MaxSide)
 			{
-				if (!DeepBump.PluginAvailable)
-				{
-					Notifier.Warning("The DeepBump plug-in isn't installed. Put the DeepBump folder from the release zip next to GLMapPacker.exe.");
-					return;
-				}
-				if (!await DownloadAiModel(DeepBump.Model.Upscale, utilProgress))
-				{
-					return;
-				}
-				UpdateUtilAiStatus();
-				LayoutUtilityPage();
-				if (Math.Max(utilImage.Width, utilImage.Height) > DeepBump.MaxUpscaleInput)
-				{
-					Notifier.Warning("AI upscaling takes images up to " + DeepBump.MaxUpscaleInput + " px. Resize first or use Sharp.");
-					return;
-				}
-				run = (img, p) => DeepBump.Upscale(img, factor, p);
+				Notifier.Warning("The result would be larger than " + EditSize.MaxSide + " px.");
+				return;
 			}
-			else
-			{
-				if (Math.Max(ow, oh) > EditSize.MaxSide)
-				{
-					Notifier.Warning("The result would be larger than " + EditSize.MaxSide + " px.");
-					return;
-				}
-				EditSize.Filter filter = method == 1 ? EditSize.Filter.Sharp : EditSize.Filter.Smooth;
-				run = (img, p) => EditSize.Resize(img, ow, oh, filter);
-			}
+			EditSize.Filter filter = method == 0 ? EditSize.Filter.Sharp : EditSize.Filter.Smooth;
+			run = (img, p) => EditSize.Resize(img, ow, oh, filter);
 			label = "Upscale ×" + factor + " (" + utilMethodCombo.Text + ")";
 			break;
 		}

@@ -19,11 +19,11 @@
 |---|---|
 | **Pack** | Combine up to four grayscale maps into the R, G, B and A channels of one texture (ORM, mask maps and so on). |
 | **Unpack** | Split a packed texture back into four grayscale channel images. |
-| **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel), Height → Ambient Occlusion (HBAO), Base Color → Luminance (Rec. 709/601/2020, average or CIE L\*), Base Color → Normal with the DeepBump AI, and Normal → Ambient Occlusion, with a live preview and 16-bit PNG output. |
+| **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel), Height → Ambient Occlusion (HBAO), Base Color → Luminance (Rec. 709/601/2020, average or CIE L\*), Base Color → Normal (estimated from the image detail, offline), and Normal → Ambient Occlusion, with a live preview and 16-bit PNG output. |
 | **Atlas** | Drop texture sets (Albedo, Normal, ORM or separate R/AO/M, Emissive…) into a layer stack, give each a size and drag to order them; they pack from the top-left corner into one atlas per map type, with a UV layout file. |
 | **Merge** | Load an OBJ or glTF/GLB model, assign each material its textures, pick which materials to combine, and bake them into one texture set using the UVs as masks. Detects UV overlap, and can re-export the model collapsed to a single material. |
 | **Validator** | Check a PBR set: albedo brightness, metal reflectance (60/70%) and roughness ranges, shown as (animated) warnings on the textures with an original/validated split. Fix by hand (albedo fixes, per-channel ORM remap, normal intensity) or with **Auto-correct**, then save the fixed maps. |
-| **Utility** | Adjust: flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. Edit size: tiling (with a seam check), resize (smooth, Lanczos or nearest), upscale ×2/×4 (DeepBump AI or filters) and fill alpha in 5% steps. |
+| **Utility** | Adjust: flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. Edit size: tiling (with a seam check), resize (smooth, Lanczos or nearest), upscale ×2/×4 (Lanczos or smooth) and fill alpha in 5% steps. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
 | **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
 | **Injector** | Drop a material's texture maps (several at once are sorted into the slots by suffix), choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender (optionally packing AO, Roughness and Metallic into one ORM texture, or sending an ORM texture you already have). |
@@ -52,10 +52,9 @@ Also:
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab
 - `Injector_Blender.py`: the Blender add-on for the Injector tab
-- `DeepBump/`: the optional DeepBump plug-in for the AI tools (see below); keep the folder next to the exe
 - `README.txt`: quick start
 
-Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install. The AI tools (Base Color → Normal and AI Upscale) run through the **DeepBump plug-in**, a separate program in the `DeepBump` folder that uses [DeepBump](https://github.com/HugoTini/DeepBump) by Hugo Tini. The plug-in is released under GPL-3.0 and ships with its full source code and licence; GL Map Packer only starts it as a command-line process and exchanges images with it through temporary files (see [`Plugins/DeepBump`](Plugins/DeepBump)). Its models (27 MB and 17 MB) aren't bundled and are downloaded once, after you confirm, the first time you use them. Everything else works without the plug-in. If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
+Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install, and everything runs offline (Base Color → Normal estimates relief from the image detail, no AI model or download). If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
 
@@ -72,7 +71,6 @@ The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET
    ```
 
 3. The program is written to `Source/bin/Release/GLMapPacker.exe`.
-4. For the AI tools, `build.bat` also builds the DeepBump plug-in from [`Plugins/DeepBump`](Plugins/DeepBump) into `Source/bin/Release/DeepBump`. Put `onnxruntime.dll` (x64, from the release zip or [ONNX Runtime's releases](https://github.com/microsoft/onnxruntime/releases), version 1.20 or newer) in that folder.
 
 ### Project layout
 
@@ -90,7 +88,6 @@ Source/
     BatchCore.cs         batch steps, planning by file name, and the safe run (temp files, RAW, Recycle Bin)
     ConvertCore.cs       Normal→Height (FFT / island / mesh), Height→Normal (Sobel), Height→AO (HBAO),
                          Base Color→Luminance, Base Color→Normal, Normal→AO
-    DeepBump.cs          client that runs the DeepBump plug-in as a separate process
     EditSize.cs          tiling, resize filters (Lanczos, nearest) and fill alpha
     HeightSolver.cs      coarse-to-fine least-squares height solve for islands and UV seams
     UvMesh.cs            OBJ reader, UV islands, seams and texel rasterising
@@ -106,9 +103,6 @@ Source/
 docs/
   TUTORIAL.md            step-by-step guide
   images/                screenshots
-Plugins/
-  DeepBump/              the DeepBump plug-in (GPL-3.0, separate program): GLMapPacker.DeepBump.exe
-    src/                 CLI, tiled inference, model download, ONNX Runtime binding
 ```
 
 ## Notes

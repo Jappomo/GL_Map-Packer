@@ -28,7 +28,7 @@ Pack, convert, validate and batch-process PBR texture maps, then send the materi
 Combine AO, Roughness, Metallic or any grayscale map into the R, G, B and A channels of one texture, with presets for Unreal ORM, Unity HDRP mask and glTF. Split any texture back into its channels.
 
 **Convert**
-- Base Color → Normal with DeepBump AI*
+- Base Color → Normal (estimated from the image detail, offline)
 - Normal → Height, Height → Normal, Height → Ambient Occlusion
 - Base Color → Luminance, Normal → Ambient Occlusion
 - Float32 processing with 16-bit PNG output
@@ -46,7 +46,7 @@ Pack several materials into one atlas per map type (Albedo, Normal, packed ORM) 
 Load an OBJ or glTF/GLB model with several materials on one UV channel, and bake them into a single texture set by reading the UVs: each material's faces mask what it owns, so two materials become one. Assign each material's maps by dragging them into its slots, check for UV overlap in the preview, and export the merged textures plus the model collapsed to one material, so it draws in a single pass.
 
 **Utility & Renamer**
-Tiling, resize, AI upscale* ×2 or ×4, fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
+Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
 
 **Injector for Maya and Blender**
 Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In Blender you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
@@ -60,14 +60,10 @@ Six themes, interface sizes from 75% to 200%, and a full illustrated tutorial.
 ## What's included
 
 - `GLMapPacker.exe` (no install, just unzip and run)
-- `DeepBump/`: the optional DeepBump AI plug-in, with its GPL-3.0 source
 - `Injector.py` (Maya) and `Injector_Blender.py` (Blender add-on)
-- Quick start guide and licenses
+- Quick start guide
 
 ## Requirements
 
-Windows 10 or 11 with .NET Framework 4.8 (included with current Windows 10 and 11). The AI tools download their models (27 MB and 17 MB) once, after you confirm.
+Windows 10 or 11 with .NET Framework 4.8 (included with current Windows 10 and 11). Everything runs offline; nothing to download.
 
-## Credits
-
-\* DeepBump is a separate open-source project by Hugo Tini (GPL-3.0), shipped as a separate plug-in with its source code. Its AI models download from https://github.com/HugoTini/DeepBump on first use. The AI tools run on ONNX Runtime by Microsoft (MIT).

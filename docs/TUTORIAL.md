@@ -46,7 +46,7 @@ Load a packed texture and it splits into its R, G, B and A channels. Save them a
 Pick a **Mode**, load the source map, adjust the sliders with the live before/after preview, then **Save result**. Modes:
 
 - **Normal → Height**, **Height → Normal**, **Height → Ambient Occlusion**
-- **Base Color → Normal** (DeepBump AI) and **Base Color → Luminance**
+- **Base Color → Normal** (estimated from the image detail) and **Base Color → Luminance**
 - **Normal → Ambient Occlusion**
 
 Everything runs in float32 with 16-bit PNG in and out. For **Normal → Height** on a tiling texture leave it on *Tileable*; for a baked model, switch to *Mesh-aware* and load the low-poly OBJ so heights meet across UV seams.
@@ -80,7 +80,7 @@ Load a PBR set and it marks every texel that breaks the rules (albedo range, met
 
 ![Utility tab](images/utility.png)
 
-Quick single-image edits. **Adjust**: flip the green channel (OpenGL ↔ DirectX normals), flip, invert. **Edit size**: tile, resize, AI upscale ×2/×4, fill alpha. Load, apply, **Save result**.
+Quick single-image edits. **Adjust**: flip the green channel (OpenGL ↔ DirectX normals), flip, invert. **Edit size**: tile, resize, upscale ×2/×4 (Lanczos or smooth), fill alpha. Load, apply, **Save result**.
 
 ## Renamer
 

@@ -19,6 +19,14 @@ public static class ConvertCore
 		NormalToAO
 	}
 
+	// How much of the albedo's tonal range becomes surface relief, for Base Color -> Normal.
+	public enum Detail
+	{
+		Fine,
+		Balanced,
+		Broad
+	}
+
 	// Weights for Base Color -> Luminance.
 	public enum LumaEquation
 	{
@@ -110,8 +118,8 @@ public static class ConvertCore
 		// Stretch the result to the full 0..1 range.
 		public bool LumaAutoLevels;
 
-		// Base Color -> Normal (DeepBump)
-		public DeepBump.Overlap Overlap = DeepBump.Overlap.Medium;
+		// Base Color -> Normal (classic: albedo detail -> height -> Sobel)
+		public Detail ColorDetail = Detail.Balanced;
 
 		public float AiStrength = 1f;
 
@@ -128,7 +136,7 @@ public static class ConvertCore
 			Mode.HeightToNormal => HeightToNormal(src, s, pxScale, progress),
 			Mode.HeightToAO => HeightToAO(src, s, pxScale, progress),
 			Mode.ColorToLuminance => ColorToLuminance(src, s, progress),
-			Mode.ColorToNormal => ShapeNormals(DeepBump.ColorToNormals(src, s.Overlap, progress, 0, 95), s),
+			Mode.ColorToNormal => ColorToNormals(src, s, pxScale, progress),
 			Mode.NormalToAO => NormalToAO(src, s, pxScale, progress),
 			_ => NormalToHeight(src, s, pxScale, progress),
 		};
@@ -755,34 +763,45 @@ public static class ConvertCore
 		return v <= 0.0031308f ? v * 12.92f : 1.055f * (float)Math.Pow(v, 1.0 / 2.4) - 0.055f;
 	}
 
-	// ---------------------------------------------------------------- Base Color -> Normal (DeepBump)
+	// ---------------------------------------------------------------- Base Color -> Normal (classic)
 
-	// Scales the slope of predicted normals (OpenGL in) and writes the chosen convention.
-	public static FloatImage ShapeNormals(FloatImage raw, Settings s)
+	// Estimates a normal map from a colour image: take luminance as a relief height, high-pass it so broad
+	// albedo gradients don't become false slopes, then run the same Sobel as Height -> Normal. Works well
+	// on tiling surface textures (brick, stone, wood, fabric), where the relief is mostly local detail.
+	public static FloatImage ColorToNormals(FloatImage src, Settings s, double pxScale, IProgress<int> progress)
 	{
-		FloatImage dst = new FloatImage(raw.Width, raw.Height, 3);
-		float ySign = s.DirectX ? -1f : 1f;
-		float k = s.AiStrength;
-		Parallel.For(0, raw.Height, y =>
+		int w = src.Width, h = src.Height;
+		FloatImage gray = src.ToGray();
+		float[] ht = gray.Data;
+
+		// High-pass: subtract a large-scale blur so only relief (not flat colour shifts) drives the normals.
+		// The blur is computed on a small proxy and scaled back up, so the cost is independent of resolution.
+		float frac = s.ColorDetail switch { Detail.Fine => 0.03f, Detail.Broad => 0.18f, _ => 0.08f };
+		int side = Math.Max(w, h);
+		int proxy = Math.Min(side, 256);
+		if (side > 2)
 		{
-			for (int x = 0; x < raw.Width; x++)
+			int pw = Math.Max(1, w * proxy / side);
+			int ph = Math.Max(1, h * proxy / side);
+			FloatImage small = gray.Resize(pw, ph);
+			GaussianBlur(small.Data, pw, ph, frac * proxy);
+			FloatImage big = small.Resize(w, h);
+			for (int i = 0; i < ht.Length; i++)
 			{
-				int o = (y * raw.Width + x) * 3;
-				float nx = (raw.Data[o] * 2f - 1f) * k;
-				float ny = (raw.Data[o + 1] * 2f - 1f) * k * ySign;
-				float nz = Math.Max(0f, raw.Data[o + 2] * 2f - 1f);
-				float len = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
-				if (len < 1e-8f)
-				{
-					nz = 1f;
-					len = 1f;
-				}
-				dst.Data[o] = nx / len * 0.5f + 0.5f;
-				dst.Data[o + 1] = ny / len * 0.5f + 0.5f;
-				dst.Data[o + 2] = nz / len * 0.5f + 0.5f;
+				ht[i] = 0.5f + (ht[i] - big.Data[i]);
 			}
-		});
-		return dst;
+		}
+		Report(progress, 45);
+
+		Settings hs = new Settings
+		{
+			Mode = Mode.HeightToNormal,
+			NormalStrength = s.AiStrength * 2f,
+			NormalSmoothing = 0f,
+			InvertHeight = false,
+			DirectX = s.DirectX
+		};
+		return HeightToNormal(gray, hs, pxScale, Span(progress, 45, 100));
 	}
 
 	// ---------------------------------------------------------------- Normal -> AO

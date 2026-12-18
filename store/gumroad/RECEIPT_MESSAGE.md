@@ -11,13 +11,10 @@ Here is how to get going:
 1. Unzip anywhere. There is nothing to install.
 2. Double-click GLMapPacker.exe. You will need Windows 10 or 11 with
    .NET Framework 4.8 (already on most machines).
-3. First time only: for the AI tools (Base Color to Normal, AI Upscale), the
-   app asks before downloading the DeepBump models. Keep the DeepBump folder
-   next to the exe. Everything else works without it.
+3. That is it. Everything runs offline, no models or extra files to download.
 
-The DeepBump folder is a separate open-source plug-in by Hugo Tini (GPL-3.0),
-with its source included. GL Map Packer itself is yours to use freely, on
-commercial and non-commercial work alike.
+GL Map Packer is yours to use freely, on commercial and non-commercial work
+alike.
 
 I read every message, so if something breaks, confuses you, or you just want to
 show me what you made with it, please reply to this email. Hearing from the
