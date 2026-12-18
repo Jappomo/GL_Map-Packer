@@ -6,7 +6,7 @@ Images in this folder, in upload order:
 |---|---|
 | `00_thumbnail.png` | Thumbnail (square, 1200 × 1200) |
 | `01_hero.jpg` | First cover image (2560 × 1440, 16:9) |
-| `02_overview.jpg` to `10_utility.jpg` | More cover images, in this order |
+| `02_overview.jpg` to `11_utility.jpg` | More cover images, in this order |
 
 Price: set it to **$0+** so it is free, and people can still choose to tip.
 
