@@ -6,7 +6,7 @@ Images in this folder, in upload order:
 |---|---|
 | `00_thumbnail.png` | Thumbnail (square, 1200 × 1200) |
 | `01_hero.jpg` | First cover image (2560 × 1440, 16:9) |
-| `02_overview.jpg` to `11_utility.jpg` | More cover images, in this order |
+| `02_overview.jpg` to `12_cli.jpg` | More cover images, in this order |
 
 Price: set it to **$0+** so it is free, and people can still choose to tip.
 
@@ -50,6 +50,9 @@ Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and in
 
 **Injector for Maya and Blender**
 Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In Blender you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
+
+**Command line and AI agents**
+The same exe runs headless when you pass a command, so scripts and AI coding agents can call the operations directly (convert, merge, validate, pack, resize and more). Each prints a small JSON result. An included MCP server plugs into Claude Code, Claude Desktop and Cursor, so a 3D vibe-coding agent runs the operation instead of pushing pixels through the model: deterministic results, fewer tokens.
 
 **Your pipeline, your rules**
 Set your texture and material prefixes and the suffix list for every map type once: Batch, Atlas, Convert and the Injector all follow them. Tune the Validator's ranges (albedo sRGB, metal reflectance, roughness) and save Batch stacks as reusable presets.
