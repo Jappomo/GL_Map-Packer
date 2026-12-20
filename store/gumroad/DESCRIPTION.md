@@ -52,7 +52,7 @@ Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and in
 Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In Blender you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
 
 **Command line and AI agents**
-The same exe runs headless when you pass a command, so scripts and AI coding agents can call the operations directly (convert, merge, validate, pack, resize and more). Each prints a small JSON result. An included MCP server plugs into Claude Code, Claude Desktop and Cursor, so a 3D vibe-coding agent runs the operation instead of pushing pixels through the model: deterministic results, fewer tokens.
+The same exe runs headless when you pass a command, so scripts and AI coding agents can call the operations directly (convert, merge, validate, pack, resize and more). Each prints a small JSON result. An included MCP server plugs into Claude Code, Claude Desktop and Cursor, so a coding agent hands the texture work to the tool and keeps its tokens for what matters: a 1K texture is around 1,400 tokens just to look at, while a tool call returns a few dozen.
 
 **Your pipeline, your rules**
 Set your texture and material prefixes and the suffix list for every map type once: Batch, Atlas, Convert and the Injector all follow them. Tune the Validator's ranges (albedo sRGB, metal reflectance, roughness) and save Batch stacks as reusable presets.
