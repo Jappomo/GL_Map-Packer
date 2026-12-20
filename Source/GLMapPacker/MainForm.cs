@@ -14,6 +14,9 @@ public partial class MainForm : Form
 {
 	private const string AppVersion = "2.0";
 
+	// Exposed for the command line (Cli.cs) and the Automation settings panel.
+	public static string VersionString => AppVersion;
+
 	private Panel header;
 
 

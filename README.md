@@ -58,6 +58,18 @@ Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
 
+## Command line and AI agents
+
+The same `GLMapPacker.exe` runs headless when you pass a command, so scripts, build pipelines and AI agents can call the operations directly instead of pushing pixels through a model:
+
+```bat
+GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png
+GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite
+GLMapPacker.exe help
+```
+
+Each command prints a small JSON result. See [`docs/CLI.md`](docs/CLI.md) for the full reference. For Claude Code, Claude Desktop or Cursor, [`tools/mcp`](tools/mcp) is a tiny MCP server that exposes these as tools; in the app, **Settings → Automation → Copy MCP config** fills in the paths.
+
 ## Building from source
 
 The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET Framework 4.8.

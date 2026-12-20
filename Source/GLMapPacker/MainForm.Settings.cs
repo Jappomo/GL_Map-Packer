@@ -96,7 +96,7 @@ public partial class MainForm
 
 	private GearButton helpButton;
 
-	private static readonly string[] SectionNames = new string[6] { "Appearance", "Textures", "Naming", "Files", "Injector", "About" };
+	private static readonly string[] SectionNames = new string[7] { "Appearance", "Textures", "Naming", "Files", "Injector", "Automation", "About" };
 
 	private sealed class SettingsRow
 	{
@@ -149,6 +149,7 @@ public partial class MainForm
 		BuildNamingSection();
 		BuildFilesSection();
 		BuildInjectorSection();
+		BuildAutomationSection();
 		BuildAboutSection();
 		pageSettings.Controls.Add(stNavCard);
 		pageSettings.Controls.Add(stCard);
@@ -684,6 +685,63 @@ public partial class MainForm
 		{
 			Notifier.Error("Couldn't copy to the clipboard: " + ex.Message);
 		}
+	}
+
+	private void BuildAutomationSection()
+	{
+		BeginSection();
+		StHeading("Command line", 2);
+		StHint("The same " + Path.GetFileName(ExePath) + " runs headless when you pass a command, so scripts and AI agents can call the operations directly. Each command prints a small JSON result.", 6);
+		StHint("Program path:", 12);
+		StHint(ExePath, 2);
+		StHint("Examples:", 14);
+		StHint("GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png", 2);
+		StHint("GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite", 2);
+		StHint("GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png", 2);
+		StHint("GLMapPacker.exe help   lists every command.", 6);
+		FlatButton copyExamples = StButton("Copy examples");
+		copyExamples.Click += delegate { CopyToClipboard(CliExamples(), "Example commands copied."); };
+		FlatButton copyHelp = StButton("Copy full reference");
+		copyHelp.Click += delegate { CopyToClipboard(Cli.FullReference(), "CLI reference copied."); };
+		StRow(14, copyExamples, copyHelp, null);
+
+		StHeading("AI agents (MCP)", 22);
+		StHint("For Claude Code, Claude Desktop or Cursor, add an MCP server so the agent calls the tools directly. The server (mcp/glmap-mcp.js) ships next to the app and needs Node.js.", 6);
+		FlatButton copyMcp = StButton("Copy MCP config");
+		copyMcp.Click += delegate { CopyToClipboard(McpConfig(), "MCP config copied. Paste it into your agent's MCP settings."); };
+		StRow(14, copyMcp, null);
+	}
+
+	private static string ExePath => Application.ExecutablePath;
+
+	private void CopyToClipboard(string text, string notice)
+	{
+		try
+		{
+			Clipboard.SetText(text);
+			Notifier.Success(notice);
+		}
+		catch
+		{
+			Notifier.Error("Couldn't access the clipboard.");
+		}
+	}
+
+	private static string CliExamples()
+	{
+		return "GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png --detail balanced\n"
+			+ "GLMapPacker.exe convert --mode height-to-ao --in height.png --out ao.png\n"
+			+ "GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite\n"
+			+ "GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png --ao o.png\n"
+			+ "GLMapPacker.exe pack --r ao.png --g rough.png --b metal.png --out orm.png\n"
+			+ "GLMapPacker.exe upscale --in tex.png --out tex2x.png --factor 2\n";
+	}
+
+	private static string McpConfig()
+	{
+		string exe = ExePath.Replace("\\", "\\\\");
+		string js = Path.Combine(Path.GetDirectoryName(ExePath), "mcp", "glmap-mcp.js").Replace("\\", "\\\\");
+		return "{\n  \"mcpServers\": {\n    \"glmap\": {\n      \"command\": \"node\",\n      \"args\": [\"" + js + "\"],\n      \"env\": { \"GLMAP_EXE\": \"" + exe + "\" }\n    }\n  }\n}";
 	}
 
 	private void BuildAboutSection()

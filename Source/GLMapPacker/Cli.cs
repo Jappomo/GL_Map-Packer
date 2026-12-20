@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace GLMapPacker;
+
+// Headless command line for GL Map Packer. The same exe runs the GUI with no arguments and the CLI when a
+// command is given (see Program.Main), so AI agents and scripts can call the operations directly. Every
+// command prints a small JSON result to stdout and uses exit code 0 (ok), 1 (error) or 2 (usage).
+public static class Cli
+{
+	private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+	public static readonly string[] Commands =
+	{
+		"version", "convert", "merge", "validate", "pack", "unpack",
+		"resize", "upscale", "tile", "fill-alpha", "adjust", "atlas"
+	};
+
+	public static bool IsCommand(string s) => s != null && Array.IndexOf(Commands, s) >= 0;
+
+	public static int Run(string[] args)
+	{
+		if (args.Length == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h")
+		{
+			Console.WriteLine(Usage());
+			return 2;
+		}
+		string cmd = args[0];
+		Args a = new Args(args.Skip(1));
+		try
+		{
+			return cmd switch
+			{
+				"version" => Ok(new Dictionary<string, object> { ["name"] = "GL Map Packer", ["version"] = MainForm.VersionString }),
+				"convert" => Convert(a),
+				"merge" => Merge(a),
+				"validate" => Validate(a),
+				"pack" => Pack(a),
+				"unpack" => Unpack(a),
+				"resize" => Resize(a),
+				"upscale" => Upscale(a),
+				"tile" => Tile(a),
+				"fill-alpha" => FillAlpha(a),
+				"adjust" => Adjust(a),
+				"atlas" => Atlas(a),
+				_ => Fail("Unknown command '" + cmd + "'. Run 'GLMapPacker.exe help'.", 2),
+			};
+		}
+		catch (UsageError u)
+		{
+			return Fail(u.Message, 2);
+		}
+		catch (Exception ex)
+		{
+			return Fail(ex.Message, 1);
+		}
+	}
+
+	// ---- commands -------------------------------------------------------------
+
+	private static int Convert(Args a)
+	{
+		string inPath = a.Req("in");
+		string outPath = a.Req("out");
+		ConvertCore.Mode mode = a.Req("mode") switch
+		{
+			"normal-to-height" => ConvertCore.Mode.NormalToHeight,
+			"height-to-normal" => ConvertCore.Mode.HeightToNormal,
+			"height-to-ao" => ConvertCore.Mode.HeightToAO,
+			"color-to-luminance" => ConvertCore.Mode.ColorToLuminance,
+			"color-to-normal" => ConvertCore.Mode.ColorToNormal,
+			"normal-to-ao" => ConvertCore.Mode.NormalToAO,
+			_ => throw new UsageError("--mode must be one of: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao"),
+		};
+		FloatImage src = FloatImage.Load(inPath);
+		int side = a.Int("resolution", 0);
+		Size outSize = FloatImage.FitSize(src.Width, src.Height, side);
+		FloatImage input = src.Resize(outSize.Width, outSize.Height);
+
+		ConvertCore.Settings s = new ConvertCore.Settings { Mode = mode };
+		s.DirectX = a.Str("format", "opengl").Equals("directx", StringComparison.OrdinalIgnoreCase);
+		s.InvertHeight = a.Flag("invert");
+		float strength = a.Float("strength", float.NaN);
+		switch (mode)
+		{
+			case ConvertCore.Mode.ColorToNormal:
+				s.ColorDetail = a.Str("detail", "balanced").ToLowerInvariant() switch
+				{
+					"fine" => ConvertCore.Detail.Fine,
+					"broad" => ConvertCore.Detail.Broad,
+					_ => ConvertCore.Detail.Balanced,
+				};
+				if (!float.IsNaN(strength)) s.AiStrength = strength;
+				break;
+			case ConvertCore.Mode.HeightToNormal:
+				if (!float.IsNaN(strength)) s.NormalStrength = strength;
+				break;
+			case ConvertCore.Mode.NormalToHeight:
+				if (!float.IsNaN(strength)) s.HeightIntensity = strength;
+				break;
+			case ConvertCore.Mode.HeightToAO:
+			case ConvertCore.Mode.NormalToAO:
+				s.AoRadius = a.Float("ao-radius", s.AoRadius);
+				if (!float.IsNaN(strength)) s.AoIntensity = strength;
+				break;
+		}
+
+		FloatImage result = ConvertCore.Run(input, s, 1.0, null);
+		bool sixteen = a.Int("bits", 8) >= 16 && result.SourceBitDepth > 8;
+		PngIO.Write(outPath, result, sixteen);
+		return Ok(new Dictionary<string, object>
+		{
+			["command"] = "convert", ["mode"] = a.Str("mode", ""), ["output"] = Full(outPath),
+			["width"] = result.Width, ["height"] = result.Height, ["bits"] = sixteen ? 16 : 8,
+		});
+	}
+
+	private static int Merge(Args a)
+	{
+		string model = a.Req("model");
+		string outDir = a.Req("out");
+		ModelMesh mesh = ModelMesh.Load(model);
+
+		List<int> mats;
+		string sel = a.Str("materials", null);
+		if (sel != null)
+		{
+			mats = new List<int>();
+			foreach (string tok in sel.Split(','))
+			{
+				int id = int.TryParse(tok.Trim(), out int n) ? n : mesh.MaterialIndex(tok.Trim());
+				if (id >= 0 && id < mesh.Materials.Count) mats.Add(id);
+			}
+		}
+		else
+		{
+			mats = Enumerable.Range(0, mesh.Materials.Count).ToList();
+		}
+		if (mats.Count == 0)
+		{
+			return Fail("No materials selected or found in the model.", 1);
+		}
+
+		int res = a.Str("resolution", "auto").Equals("auto", StringComparison.OrdinalIgnoreCase)
+			? MergeCore.AutoResolution(mesh, mats)
+			: a.Int("resolution", 2048);
+		MergeCore.Options opt = new MergeCore.Options
+		{
+			Materials = mats,
+			Resolution = res,
+			Bleed = a.Int("bleed", 8),
+			Padding = a.Str("padding", "normal").Equals("infinite", StringComparison.OrdinalIgnoreCase)
+				? MergeCore.PaddingMode.Infinite : MergeCore.PaddingMode.Normal,
+		};
+		MergeCore.Result result = MergeCore.Combine(mesh, opt, null);
+
+		bool wantTex = !a.Flag("no-textures");
+		bool wantModel = !a.Flag("no-model");
+		bool sixteen = a.Int("bits", 8) >= 16;
+		string baseName = Path.GetFileNameWithoutExtension(model) + "_Merged";
+		List<object> outputs = new List<object>();
+		Dictionary<Settings.MapKind, string> tex = null;
+		if (wantTex || wantModel)
+		{
+			tex = MergeExport.WriteTextures(result, outDir, baseName, sixteen);
+			if (wantTex)
+			{
+				foreach (string f in tex.Values) outputs.Add(Full(Path.Combine(outDir, f)));
+			}
+		}
+		if (wantModel)
+		{
+			string m = mesh.IsGltf ? ModelLoaders.WriteGlb(mesh, outDir, baseName, result)
+				: MergeExport.WriteObj(mesh, outDir, baseName, tex);
+			outputs.Add(Full(m));
+		}
+		return Ok(new Dictionary<string, object>
+		{
+			["command"] = "merge", ["materials"] = mats.Count, ["resolution"] = res,
+			["overlap_texels"] = result.Overlap?.ConflictTexels ?? 0,
+			["outputs"] = outputs, ["dir"] = Full(outDir),
+		});
+	}
+
+	private static int Validate(Args a)
+	{
+		Dictionary<PbrCore.Slot, FloatImage> maps = new Dictionary<PbrCore.Slot, FloatImage>();
+		void Add(PbrCore.Slot slot, string key) { string p = a.Str(key, null); if (p != null) maps[slot] = FloatImage.Load(p); }
+		Add(PbrCore.Slot.Albedo, "albedo");
+		Add(PbrCore.Slot.Normal, "normal");
+		Add(PbrCore.Slot.Roughness, "roughness");
+		Add(PbrCore.Slot.Metallic, "metallic");
+		Add(PbrCore.Slot.AO, "ao");
+		if (maps.Count == 0)
+		{
+			throw new UsageError("Pass at least one map: --albedo, --normal, --roughness, --metallic, --ao.");
+		}
+		if (!PbrCore.ReferenceSize(maps, out int w, out int h))
+		{
+			return Fail("Could not determine a map size.", 1);
+		}
+		PbrCore.Working work = PbrCore.Build(maps, w, h);
+		PbrCore.Settings s = new PbrCore.Settings();
+		PbrCore.Issue[] issues = PbrCore.Validate(work, s, out PbrCore.Stats stats);
+		int flagged = issues.Count(i => i != PbrCore.Issue.None);
+
+		Dictionary<string, object> result = new Dictionary<string, object>
+		{
+			["command"] = "validate", ["width"] = w, ["height"] = h,
+			["pass"] = !stats.Any,
+			["too_dark_pct"] = Round(stats.TooDark * 100),
+			["too_bright_pct"] = Round(stats.TooBright * 100),
+			["metal_low_pct"] = Round(stats.MetalLow * 100),
+			["roughness_out_pct"] = Round(stats.RoughOut * 100),
+			["flagged_texels"] = flagged,
+		};
+		if (a.Flag("fix"))
+		{
+			string outDir = a.Str("out-dir", Path.GetDirectoryName(Full(a.Str("albedo", a.Str("normal", "."))))) ?? ".";
+			Directory.CreateDirectory(outDir);
+			bool sixteen = a.Int("bits", 8) >= 16;
+			List<object> written = new List<object>();
+			foreach (PbrCore.Slot slot in maps.Keys.ToList())
+			{
+				FloatImage fixedMap = PbrCore.FixedMap(maps, slot, s);
+				string name = slot + "_fixed.png";
+				PngIO.Write(Path.Combine(outDir, name), fixedMap, sixteen && fixedMap.SourceBitDepth > 8);
+				written.Add(Full(Path.Combine(outDir, name)));
+			}
+			result["fixed"] = written;
+		}
+		return Ok(result);
+	}
+
+	private static int Pack(Args a)
+	{
+		(Bitmap bmp, ImageCore.ChannelPick pick) Ch(string key, ImageCore.ChannelPick dflt)
+		{
+			string spec = a.Str(key, null);
+			if (spec == null) return (null, dflt);
+			string[] parts = spec.Split(':');
+			ImageCore.ChannelPick pick = parts.Length > 1 ? ParsePick(parts[1]) : ImageCore.ChannelPick.R;
+			return (ImageCore.Load(parts[0]), pick);
+		}
+		var (rB, rP) = Ch("r", ImageCore.ChannelPick.Black);
+		var (gB, gP) = Ch("g", ImageCore.ChannelPick.Black);
+		var (bB, bP) = Ch("b", ImageCore.ChannelPick.Black);
+		var (aB, aP) = Ch("a", ImageCore.ChannelPick.White);
+		string outPath = a.Req("out");
+		using Bitmap packed = ImageCore.Pack(rB, rP, gB, gP, bB, bP, aB, aP, null);
+		ImageCore.Save(packed, outPath, FormatFor(outPath));
+		rB?.Dispose(); gB?.Dispose(); bB?.Dispose(); aB?.Dispose();
+		return Ok(new Dictionary<string, object> { ["command"] = "pack", ["output"] = Full(outPath), ["width"] = packed.Width, ["height"] = packed.Height });
+	}
+
+	private static int Unpack(Args a)
+	{
+		string inPath = a.Req("in");
+		string outDir = a.Str("out-dir", Path.GetDirectoryName(Full(inPath)));
+		Directory.CreateDirectory(outDir);
+		using Bitmap src = ImageCore.Load(inPath);
+		ImageCore.Split(src, false, out Bitmap r, out Bitmap g, out Bitmap b, out Bitmap alpha, null);
+		string stem = Path.GetFileNameWithoutExtension(inPath);
+		List<object> outputs = new List<object>();
+		foreach (var (bmp, suffix) in new[] { (r, "_R"), (g, "_G"), (b, "_B"), (alpha, "_A") })
+		{
+			string p = Path.Combine(outDir, stem + suffix + ".png");
+			ImageCore.Save(bmp, p, ImageCore.OutputFormat.Png);
+			outputs.Add(Full(p));
+			bmp.Dispose();
+		}
+		return Ok(new Dictionary<string, object> { ["command"] = "unpack", ["outputs"] = outputs });
+	}
+
+	private static int Resize(Args a)
+	{
+		FloatImage src = FloatImage.Load(a.Req("in"));
+		int w = a.Int("width", 0), h = a.Int("height", 0);
+		if (w < 1 || h < 1) throw new UsageError("--width and --height are required (1 to " + EditSize.MaxSide + ").");
+		FloatImage dst = EditSize.Resize(src, w, h, ParseFilter(a.Str("filter", "smooth")));
+		return WriteAndReport("resize", dst, a.Req("out"), a);
+	}
+
+	private static int Upscale(Args a)
+	{
+		FloatImage src = FloatImage.Load(a.Req("in"));
+		int factor = a.Int("factor", 2) >= 4 ? 4 : 2;
+		EditSize.Filter filter = a.Str("filter", "sharp").Equals("smooth", StringComparison.OrdinalIgnoreCase) ? EditSize.Filter.Smooth : EditSize.Filter.Sharp;
+		FloatImage dst = EditSize.Resize(src, src.Width * factor, src.Height * factor, filter);
+		return WriteAndReport("upscale", dst, a.Req("out"), a);
+	}
+
+	private static int Tile(Args a)
+	{
+		FloatImage src = FloatImage.Load(a.Req("in"));
+		FloatImage dst = EditSize.Tile(src, a.Int("across", 2), a.Int("down", 2), a.Flag("keep-size"), a.Flag("offset-half"));
+		return WriteAndReport("tile", dst, a.Req("out"), a);
+	}
+
+	private static int FillAlpha(Args a)
+	{
+		FloatImage src = FloatImage.Load(a.Req("in"));
+		FloatImage dst = EditSize.FillAlpha(src, a.Float("alpha", 1f));
+		return WriteAndReport("fill-alpha", dst, a.Req("out"), a);
+	}
+
+	private static int Adjust(Args a)
+	{
+		FloatImage src = FloatImage.Load(a.Req("in"));
+		BatchCore.PixelAction op = a.Req("op") switch
+		{
+			"flip-green" => BatchCore.PixelAction.FlipGreen,
+			"flip-v" => BatchCore.PixelAction.FlipVertical,
+			"flip-h" => BatchCore.PixelAction.FlipHorizontal,
+			"invert" => BatchCore.PixelAction.InvertRgb,
+			_ => throw new UsageError("--op must be one of: flip-green, flip-v, flip-h, invert"),
+		};
+		FloatImage dst = BatchCore.PixelOp.Run(src, op);
+		return WriteAndReport("adjust", dst, a.Req("out"), a);
+	}
+
+	private static int Atlas(Args a)
+	{
+		string dir = a.Req("dir");
+		string outDir = a.Req("out");
+		int size = a.Int("size", 2048);
+		int padding = a.Int("padding", 8);
+		int newSize = a.Int("material-size", 1024);
+		List<AtlasCore.Entry> entries = new List<AtlasCore.Entry>();
+		AtlasCore.AddFiles(entries, Directory.GetFiles(dir), newSize);
+		if (entries.Count == 0) return Fail("No texture sets found in " + dir + ".", 1);
+		AtlasCore.Pack(entries, size, size, padding, AtlasCore.Order.LargestFirst);
+		Directory.CreateDirectory(outDir);
+		string baseName = a.Str("name", "Atlas");
+		bool sixteen = a.Int("bits", 8) >= 16;
+		List<object> outputs = new List<object>();
+		foreach (AtlasCore.Map map in new[] { AtlasCore.Map.Albedo, AtlasCore.Map.Normal, AtlasCore.Map.ORM, AtlasCore.Map.Height })
+		{
+			if (!entries.Any(e => e.Files.ContainsKey(map))) continue;
+			AtlasCore.Canvas canvas = AtlasCore.Render(entries, map, size, size, padding, 1.0, FloatImage.Load, null);
+			string p = Path.Combine(outDir, baseName + "_" + AtlasCore.Suffix(map) + ".png");
+			PngIO.Write(p, canvas.ToFloatImage(), sixteen);
+			outputs.Add(Full(p));
+		}
+		return Ok(new Dictionary<string, object> { ["command"] = "atlas", ["materials"] = entries.Count, ["outputs"] = outputs });
+	}
+
+	// ---- helpers --------------------------------------------------------------
+
+	private static int WriteAndReport(string cmd, FloatImage dst, string outPath, Args a)
+	{
+		bool sixteen = a.Int("bits", 8) >= 16 && dst.SourceBitDepth > 8;
+		PngIO.Write(outPath, dst, sixteen);
+		return Ok(new Dictionary<string, object> { ["command"] = cmd, ["output"] = Full(outPath), ["width"] = dst.Width, ["height"] = dst.Height });
+	}
+
+	private static ImageCore.ChannelPick ParsePick(string s) => s.ToUpperInvariant() switch
+	{
+		"R" => ImageCore.ChannelPick.R, "G" => ImageCore.ChannelPick.G, "B" => ImageCore.ChannelPick.B,
+		"A" => ImageCore.ChannelPick.A, "WHITE" => ImageCore.ChannelPick.White, "BLACK" => ImageCore.ChannelPick.Black,
+		_ => ImageCore.ChannelPick.R,
+	};
+
+	private static EditSize.Filter ParseFilter(string s) => s.ToLowerInvariant() switch
+	{
+		"sharp" or "lanczos" => EditSize.Filter.Sharp,
+		"nearest" => EditSize.Filter.Nearest,
+		_ => EditSize.Filter.Smooth,
+	};
+
+	private static ImageCore.OutputFormat FormatFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+	{
+		".jpg" or ".jpeg" => ImageCore.OutputFormat.Jpeg,
+		".bmp" => ImageCore.OutputFormat.Bmp,
+		".tif" or ".tiff" => ImageCore.OutputFormat.Tiff,
+		".tga" => ImageCore.OutputFormat.Tga,
+		_ => ImageCore.OutputFormat.Png,
+	};
+
+	private static string Full(string p) => Path.GetFullPath(p);
+	private static double Round(double v) => Math.Round(v, 2);
+
+	private static int Ok(Dictionary<string, object> result)
+	{
+		result["ok"] = true;
+		Console.WriteLine(Json.Write(result));
+		return 0;
+	}
+
+	private static int Fail(string message, int code)
+	{
+		Console.Error.WriteLine(Json.Write(new Dictionary<string, object> { ["ok"] = false, ["error"] = message }));
+		return code;
+	}
+
+	public static string FullReference() => Usage();
+
+	private static string Usage()
+	{
+		return "GL Map Packer " + MainForm.VersionString + " - command line\n\n"
+			+ "Usage: GLMapPacker.exe <command> [options]   (run with no command to open the app)\n\n"
+			+ "Commands:\n"
+			+ "  version\n"
+			+ "  convert   --mode <m> --in <f> --out <f> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]\n"
+			+ "            modes: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao\n"
+			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--no-textures] [--no-model] [--bits 8|16]\n"
+			+ "  validate  [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--fix --out-dir d] [--bits 8|16]\n"
+			+ "  pack      --r file[:R|G|B|A] --g ... --b ... [--a ...] --out <f>\n"
+			+ "  unpack    --in <f> [--out-dir d]\n"
+			+ "  resize    --in <f> --out <f> --width N --height N [--filter smooth|sharp|nearest]\n"
+			+ "  upscale   --in <f> --out <f> --factor 2|4 [--filter sharp|smooth]\n"
+			+ "  tile      --in <f> --out <f> --across N --down N [--keep-size] [--offset-half]\n"
+			+ "  fill-alpha --in <f> --out <f> --alpha 0..1\n"
+			+ "  adjust    --in <f> --out <f> --op flip-green|flip-v|flip-h|invert\n"
+			+ "  atlas     --dir <d> --out <dir> [--size N] [--padding N] [--name Atlas] [--bits 8|16]\n\n"
+			+ "Every command prints a JSON result to stdout. Exit codes: 0 ok, 1 error, 2 usage.";
+	}
+
+	// Minimal --key value / --flag argument reader.
+	private sealed class Args
+	{
+		private readonly Dictionary<string, string> opts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		private readonly HashSet<string> flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+		public Args(IEnumerable<string> raw)
+		{
+			List<string> list = raw.ToList();
+			for (int i = 0; i < list.Count; i++)
+			{
+				if (!list[i].StartsWith("--")) continue;
+				string key = list[i].Substring(2);
+				if (i + 1 < list.Count && !list[i + 1].StartsWith("--"))
+				{
+					opts[key] = list[++i];
+				}
+				else
+				{
+					flags.Add(key);
+				}
+			}
+		}
+
+		public string Str(string key, string dflt) => opts.TryGetValue(key, out string v) ? v : dflt;
+		public string Req(string key) => opts.TryGetValue(key, out string v) ? v : throw new UsageError("Missing required --" + key + ".");
+		public bool Flag(string key) => flags.Contains(key);
+		public int Int(string key, int dflt) => opts.TryGetValue(key, out string v) && int.TryParse(v, NumberStyles.Integer, Inv, out int n) ? n : dflt;
+		public float Float(string key, float dflt) => opts.TryGetValue(key, out string v) && float.TryParse(v, NumberStyles.Float, Inv, out float n) ? n : dflt;
+	}
+
+	private sealed class UsageError : Exception
+	{
+		public UsageError(string message) : base(message) { }
+	}
+}

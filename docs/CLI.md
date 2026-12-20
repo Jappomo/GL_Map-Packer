@@ -1,0 +1,69 @@
+# GL Map Packer command line
+
+The same `GLMapPacker.exe` runs the GUI when you double-click it and runs **headless** when you pass a command, so scripts, build pipelines and AI agents can call the operations directly. Every command prints a small JSON result to stdout and returns exit code `0` (ok), `1` (error) or `2` (usage).
+
+```bat
+GLMapPacker.exe <command> [options]
+GLMapPacker.exe help
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `version` | Print name and version. |
+| `convert` | Normal/height/AO/luminance conversions. |
+| `merge` | Combine a model's materials into one texture set by UV. |
+| `validate` | Check a PBR set; optionally write fixed maps. |
+| `pack` / `unpack` | Pack channels into one texture / split them out. |
+| `resize` / `upscale` / `tile` / `fill-alpha` | Size and alpha edits. |
+| `adjust` | Flip green (OpenGL/DirectX), flip, invert. |
+| `atlas` | Pack a folder of texture sets into one atlas per map type. |
+
+### convert
+```bat
+GLMapPacker.exe convert --mode <m> --in <file> --out <file> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]
+```
+Modes: `normal-to-height`, `height-to-normal`, `height-to-ao`, `color-to-luminance`, `color-to-normal`, `normal-to-ao`.
+
+### merge
+```bat
+GLMapPacker.exe merge --model <file> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--no-textures] [--no-model] [--bits 8|16]
+```
+
+### validate
+```bat
+GLMapPacker.exe validate [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--fix --out-dir d] [--bits 8|16]
+```
+
+### pack / unpack
+```bat
+GLMapPacker.exe pack --r ao.png --g rough.png --b metal.png [--a mask.png] --out orm.png
+GLMapPacker.exe unpack --in orm.png [--out-dir d]
+```
+A channel source may name a channel: `--r ao.png:R` (R, G, B, A, white, black).
+
+### size and adjust
+```bat
+GLMapPacker.exe resize --in f --out f --width N --height N [--filter smooth|sharp|nearest]
+GLMapPacker.exe upscale --in f --out f --factor 2|4 [--filter sharp|smooth]
+GLMapPacker.exe tile --in f --out f --across N --down N [--keep-size] [--offset-half]
+GLMapPacker.exe fill-alpha --in f --out f --alpha 0..1
+GLMapPacker.exe adjust --in f --out f --op flip-green|flip-v|flip-h|invert
+```
+
+### atlas
+```bat
+GLMapPacker.exe atlas --dir <folder> --out <dir> [--size N] [--padding N] [--name Atlas] [--bits 8|16]
+```
+
+## Example JSON result
+```json
+{"command":"merge","materials":2,"resolution":2048,"overlap_texels":0,"outputs":["...\\dino_Merged_BaseColor.png", "...\\dino_Merged.obj"],"ok":true}
+```
+
+The CLI reuses your saved Settings (map suffixes, defaults), so a command and the GUI produce identical files.
+
+## AI agents (MCP)
+
+For Claude Code, Claude Desktop or Cursor, see [`tools/mcp`](../tools/mcp) to expose these commands as MCP tools. In the app, **Settings → Automation → Copy MCP config** gives you a ready config.
