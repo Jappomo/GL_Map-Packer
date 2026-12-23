@@ -34,6 +34,14 @@ public static class MergeCore
 		public readonly Dictionary<Settings.MapKind, FloatImage> Maps = new Dictionary<Settings.MapKind, FloatImage>();
 		public int Resolution;
 		public ModelMesh.Overlap Overlap;
+		// The material ids that were merged.
+		public List<int> Materials = new List<int>();
+	}
+
+	// A material's own maps at their own size, for materials left out of the merge.
+	public static Dictionary<Settings.MapKind, FloatImage> LoadMaps(ModelMesh.Material mat)
+	{
+		return mat.Maps.Where(kv => File.Exists(kv.Value)).ToDictionary(kv => kv.Key, kv => Adapt(FloatImage.Load(kv.Value), Channels(kv.Key)));
 	}
 
 	public static readonly Settings.MapKind[] OutputMaps =
@@ -88,7 +96,7 @@ public static class MergeCore
 	{
 		int res = opt.Resolution;
 		List<int> mats = opt.Materials;
-		Result result = new Result { Resolution = res };
+		Result result = new Result { Resolution = res, Materials = new List<int>(mats) };
 
 		// Owner material per texel (priority: earlier in the list wins), plus the overlap report.
 		int[] owner = new int[res * res];

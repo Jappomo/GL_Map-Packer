@@ -110,12 +110,11 @@ public static class Cli
 		}
 
 		FloatImage result = ConvertCore.Run(input, s, 1.0, null);
-		bool sixteen = a.Int("bits", 8) >= 16 && result.SourceBitDepth > 8;
-		PngIO.Write(outPath, result, sixteen);
+		int bits = SaveImage(outPath, result, a);
 		return Ok(new Dictionary<string, object>
 		{
 			["command"] = "convert", ["mode"] = a.Str("mode", ""), ["output"] = Full(outPath),
-			["width"] = result.Width, ["height"] = result.Height, ["bits"] = sixteen ? 16 : 8,
+			["width"] = result.Width, ["height"] = result.Height, ["bits"] = bits,
 		});
 	}
 
@@ -132,8 +131,13 @@ public static class Cli
 			mats = new List<int>();
 			foreach (string tok in sel.Split(','))
 			{
-				int id = int.TryParse(tok.Trim(), out int n) ? n : mesh.MaterialIndex(tok.Trim());
-				if (id >= 0 && id < mesh.Materials.Count) mats.Add(id);
+				int id = mesh.MaterialIndex(tok.Trim());
+				if (id < 0 && int.TryParse(tok.Trim(), out int n)) id = n;
+				if (id < 0 || id >= mesh.Materials.Count)
+				{
+					throw new UsageError("No material '" + tok.Trim() + "'. The model has: " + string.Join(", ", mesh.Materials.Select(m => m.Name)) + ".");
+				}
+				if (!mats.Contains(id)) mats.Add(id);
 			}
 		}
 		else
@@ -148,6 +152,7 @@ public static class Cli
 		int res = a.Str("resolution", "auto").Equals("auto", StringComparison.OrdinalIgnoreCase)
 			? MergeCore.AutoResolution(mesh, mats)
 			: a.Int("resolution", 2048);
+		if (res < 1 || res > EditSize.MaxSide) throw new UsageError("--resolution must be auto or 1 to " + EditSize.MaxSide + ".");
 		MergeCore.Options opt = new MergeCore.Options
 		{
 			Materials = mats,
@@ -164,18 +169,16 @@ public static class Cli
 		string baseName = Path.GetFileNameWithoutExtension(model) + "_Merged";
 		List<object> outputs = new List<object>();
 		Dictionary<Settings.MapKind, string> tex = null;
-		if (wantTex || wantModel)
+		// A GLB embeds its textures; an OBJ needs the files.
+		if (wantTex || (wantModel && !mesh.IsGltf))
 		{
 			tex = MergeExport.WriteTextures(result, outDir, baseName, sixteen);
-			if (wantTex)
-			{
-				foreach (string f in tex.Values) outputs.Add(Full(Path.Combine(outDir, f)));
-			}
+			foreach (string f in tex.Values) outputs.Add(Full(Path.Combine(outDir, f)));
 		}
 		if (wantModel)
 		{
 			string m = mesh.IsGltf ? ModelLoaders.WriteGlb(mesh, outDir, baseName, result)
-				: MergeExport.WriteObj(mesh, outDir, baseName, tex);
+				: MergeExport.WriteObj(mesh, outDir, baseName, tex, mats);
 			outputs.Add(Full(m));
 		}
 		return Ok(new Dictionary<string, object>
@@ -224,14 +227,17 @@ public static class Cli
 			Directory.CreateDirectory(outDir);
 			bool sixteen = a.Int("bits", 8) >= 16;
 			List<object> written = new List<object>();
+			result["changes"] = PbrCore.AutoCorrect(work, s);
 			foreach (PbrCore.Slot slot in maps.Keys.ToList())
 			{
 				FloatImage fixedMap = PbrCore.FixedMap(maps, slot, s);
 				string name = slot + "_fixed.png";
-				PngIO.Write(Path.Combine(outDir, name), fixedMap, sixteen && fixedMap.SourceBitDepth > 8);
+				PngIO.Write(Path.Combine(outDir, name), fixedMap, sixteen);
 				written.Add(Full(Path.Combine(outDir, name)));
 			}
 			result["fixed"] = written;
+			PbrCore.Validate(PbrCore.Fix(work, s), s, out PbrCore.Stats after);
+			result["pass_after_fix"] = !after.Any;
 		}
 		return Ok(result);
 	}
@@ -242,9 +248,10 @@ public static class Cli
 		{
 			string spec = a.Str(key, null);
 			if (spec == null) return (null, dflt);
-			string[] parts = spec.Split(':');
-			ImageCore.ChannelPick pick = parts.Length > 1 ? ParsePick(parts[1]) : ImageCore.ChannelPick.R;
-			return (ImageCore.Load(parts[0]), pick);
+			// Only a trailing :R, :G, :B or :A is a channel, so C:\\maps\\ao.png stays a path.
+			int colon = spec.LastIndexOf(':');
+			bool hasPick = colon > 0 && colon == spec.Length - 2 && "RGBA".IndexOf(char.ToUpperInvariant(spec[colon + 1])) >= 0;
+			return hasPick ? (ImageCore.Load(spec.Substring(0, colon)), ParsePick(spec.Substring(colon + 1))) : (ImageCore.Load(spec), ImageCore.ChannelPick.R);
 		}
 		var (rB, rP) = Ch("r", ImageCore.ChannelPick.Black);
 		var (gB, gP) = Ch("g", ImageCore.ChannelPick.Black);
@@ -252,6 +259,7 @@ public static class Cli
 		var (aB, aP) = Ch("a", ImageCore.ChannelPick.White);
 		string outPath = a.Req("out");
 		using Bitmap packed = ImageCore.Pack(rB, rP, gB, gP, bB, bP, aB, aP, null);
+		MakeFolder(outPath);
 		ImageCore.Save(packed, outPath, FormatFor(outPath));
 		rB?.Dispose(); gB?.Dispose(); bB?.Dispose(); aB?.Dispose();
 		return Ok(new Dictionary<string, object> { ["command"] = "pack", ["output"] = Full(outPath), ["width"] = packed.Width, ["height"] = packed.Height });
@@ -330,17 +338,21 @@ public static class Cli
 		int size = a.Int("size", 2048);
 		int padding = a.Int("padding", 8);
 		int newSize = a.Int("material-size", 1024);
+		if (size < 1 || size > EditSize.MaxSide) throw new UsageError("--size must be 1 to " + EditSize.MaxSide + ".");
 		List<AtlasCore.Entry> entries = new List<AtlasCore.Entry>();
-		AtlasCore.AddFiles(entries, Directory.GetFiles(dir), newSize);
+		string[] images = { ".png", ".tga", ".tif", ".tiff", ".jpg", ".jpeg", ".bmp" };
+		AtlasCore.AddFiles(entries, Directory.GetFiles(dir).Where(f => images.Contains(Path.GetExtension(f).ToLowerInvariant())).OrderBy(f => f, StringComparer.OrdinalIgnoreCase), newSize);
 		if (entries.Count == 0) return Fail("No texture sets found in " + dir + ".", 1);
-		AtlasCore.Pack(entries, size, size, padding, AtlasCore.Order.LargestFirst);
+		if (AtlasCore.Pack(entries, size, size, padding, AtlasCore.Order.LargestFirst) > 0)
+		{
+			return Fail("These don't fit: " + string.Join(", ", entries.Where(e => !e.Placed).Select(e => e.Name)) + ". Raise --size or lower --material-size.", 1);
+		}
 		Directory.CreateDirectory(outDir);
 		string baseName = a.Str("name", "Atlas");
 		bool sixteen = a.Int("bits", 8) >= 16;
 		List<object> outputs = new List<object>();
-		foreach (AtlasCore.Map map in new[] { AtlasCore.Map.Albedo, AtlasCore.Map.Normal, AtlasCore.Map.ORM, AtlasCore.Map.Height })
+		foreach (AtlasCore.Map map in AtlasCore.OutputMaps(entries, AtlasCore.MaskOutput.Packed))
 		{
-			if (!entries.Any(e => e.Files.ContainsKey(map))) continue;
 			AtlasCore.Canvas canvas = AtlasCore.Render(entries, map, size, size, padding, 1.0, FloatImage.Load, null);
 			string p = Path.Combine(outDir, baseName + "_" + AtlasCore.Suffix(map) + ".png");
 			PngIO.Write(p, canvas.ToFloatImage(), sixteen);
@@ -353,10 +365,27 @@ public static class Cli
 
 	private static int WriteAndReport(string cmd, FloatImage dst, string outPath, Args a)
 	{
-		bool sixteen = a.Int("bits", 8) >= 16 && dst.SourceBitDepth > 8;
-		PngIO.Write(outPath, dst, sixteen);
-		return Ok(new Dictionary<string, object> { ["command"] = cmd, ["output"] = Full(outPath), ["width"] = dst.Width, ["height"] = dst.Height });
+		int bits = SaveImage(outPath, dst, a);
+		return Ok(new Dictionary<string, object> { ["command"] = cmd, ["output"] = Full(outPath), ["width"] = dst.Width, ["height"] = dst.Height, ["bits"] = bits });
 	}
+
+	// Writes an image in the format its extension names (PNG takes --bits) and returns the bit depth used.
+	private static int SaveImage(string path, FloatImage img, Args a)
+	{
+		MakeFolder(path);
+		ImageCore.OutputFormat format = FormatFor(path);
+		if (format == ImageCore.OutputFormat.Png)
+		{
+			bool sixteen = a.Int("bits", 8) >= 16;
+			PngIO.Write(path, img, sixteen);
+			return sixteen ? 16 : 8;
+		}
+		using Bitmap bmp = img.ToBitmap();
+		ImageCore.Save(bmp, path, format);
+		return 8;
+	}
+
+	private static void MakeFolder(string file) => Directory.CreateDirectory(Path.GetDirectoryName(Full(file)));
 
 	private static ImageCore.ChannelPick ParsePick(string s) => s.ToUpperInvariant() switch
 	{
@@ -416,7 +445,7 @@ public static class Cli
 			+ "  tile      --in <f> --out <f> --across N --down N [--keep-size] [--offset-half]\n"
 			+ "  fill-alpha --in <f> --out <f> --alpha 0..1\n"
 			+ "  adjust    --in <f> --out <f> --op flip-green|flip-v|flip-h|invert\n"
-			+ "  atlas     --dir <d> --out <dir> [--size N] [--padding N] [--name Atlas] [--bits 8|16]\n\n"
+			+ "  atlas     --dir <d> --out <dir> [--size N] [--material-size N] [--padding N] [--name Atlas] [--bits 8|16]\n\n"
 			+ "Every command prints a JSON result to stdout. Exit codes: 0 ok, 1 error, 2 usage.";
 	}
 
@@ -447,8 +476,17 @@ public static class Cli
 		public string Str(string key, string dflt) => opts.TryGetValue(key, out string v) ? v : dflt;
 		public string Req(string key) => opts.TryGetValue(key, out string v) ? v : throw new UsageError("Missing required --" + key + ".");
 		public bool Flag(string key) => flags.Contains(key);
-		public int Int(string key, int dflt) => opts.TryGetValue(key, out string v) && int.TryParse(v, NumberStyles.Integer, Inv, out int n) ? n : dflt;
-		public float Float(string key, float dflt) => opts.TryGetValue(key, out string v) && float.TryParse(v, NumberStyles.Float, Inv, out float n) ? n : dflt;
+		public int Int(string key, int dflt)
+		{
+			if (!opts.TryGetValue(key, out string v)) return dflt;
+			return int.TryParse(v, NumberStyles.Integer, Inv, out int n) ? n : throw new UsageError("--" + key + " needs a whole number, not '" + v + "'.");
+		}
+
+		public float Float(string key, float dflt)
+		{
+			if (!opts.TryGetValue(key, out string v)) return dflt;
+			return float.TryParse(v, NumberStyles.Float, Inv, out float n) ? n : throw new UsageError("--" + key + " needs a number, not '" + v + "'.");
+		}
 	}
 
 	private sealed class UsageError : Exception

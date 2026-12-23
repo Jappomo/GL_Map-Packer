@@ -14,18 +14,30 @@ Pairs with the exporter contract:
       "maps": { "albedo": "...", "roughness": "...", "normal": "...", ... }
     }
 
+With "Import as ORM" in the app, or an ORM texture loaded in its ORM slot,
+"maps" holds "orm" (AO in red, Roughness in green, Metallic in blue) instead
+of "ao", "roughness" and "metallic". One Raw file node then drives all three:
+
+    channel     openPBRSurface      usdPreviewSurface
+    R  AO       baseWeight          occlusion
+    G  Rough    specularRoughness   roughness
+    B  Metal    baseMetalness       metallic
+
 Usage inside Maya (Script Editor, Python tab):
-    import maya_material_importer as imp
+    import Injector as imp
     imp.import_preset()                 # reads the default temp path
     # or an explicit file:
     imp.import_preset(r"C:/path/to/material_preset.json")
     # assign to current selection as you import:
     imp.import_preset(assign_to_selection=True)
 
-Tested against Maya 2023+ (Python 3). No external dependencies.
+Python 3 (Maya 2022+). No external dependencies. USD needs the mayaUsdPlugin that
+ships with Maya; it is loaded when required. If this Maya has no openPBRSurface
+node, standardSurface is built instead and a warning says so.
 """
 
 import os
+import re
 import json
 import tempfile
 
@@ -63,50 +75,86 @@ def read_preset(path=None):
 #  Shader-type routing
 # --------------------------------------------------------------------------- #
 
-# Each entry maps the exporter's shaderType string to the Maya node type plus the
-# plug names to use for each semantic slot on that shader. Keeping this as data
-# means adding a new shader later is a table edit, not new branching code.
+# Per Maya node type: the plug and kind for each map slot, and values to set when a
+# slot is used. Adding a shader is a table edit, not new branching code.
+_STANDARD_PLUGS = {
+    "albedo":    ("baseColor", "color"),
+    "roughness": ("specularRoughness", "scalar"),
+    "metallic":  ("metalness", "scalar"),
+    "normal":    ("normalCamera", "bump"),
+    "opacity":   ("opacity", "color"),
+    "emission":  ("emissionColor", "color"),
+    "ao":        ("base", "scalar"),
+}
+
 SHADER_TABLE = {
     "openPBRSurface": {
-        "node_type": "openPBRSurface",
         "plugs": {
             "albedo":    ("baseColor", "color"),
             "roughness": ("specularRoughness", "scalar"),
             "metallic":  ("baseMetalness", "scalar"),
-            "normal":    ("normalCamera", "normal"),
+            "normal":    ("normalCamera", "bump"),
             "opacity":   ("geometryOpacity", "scalar"),
             "emission":  ("emissionColor", "color"),
             "ao":        ("baseWeight", "scalar"),
         },
+        # Emission is off by default. 1000 nits shows the map at its own brightness;
+        # emissionWeight only exists in newer versions.
+        "values": {"emission": {"emissionLuminance": 1000.0, "emissionWeight": 1.0}},
     },
     "usdPreviewSurface": {
-        "node_type": "usdPreviewSurface",
         "plugs": {
             "albedo":    ("diffuseColor", "color"),
             "roughness": ("roughness", "scalar"),
             "metallic":  ("metallic", "scalar"),
-            "normal":    ("normal", "normal"),
+            "normal":    ("normal", "usd_normal"),
             "opacity":   ("opacity", "scalar"),
             "emission":  ("emissiveColor", "color"),
+            "ao":        ("occlusion", "scalar"),
         },
+        "values": {},
+    },
+    "standardSurface": {
+        "plugs": _STANDARD_PLUGS,
+        "values": {"emission": {"emission": 1.0}},
+    },
+    "aiStandardSurface": {
+        "plugs": _STANDARD_PLUGS,
+        "values": {"emission": {"emission": 1.0}},
     },
 }
 
-# Slots whose data is linear (not color-managed as sRGB).
-LINEAR_SLOTS = {"roughness", "metallic", "normal", "ao", "opacity"}
-# Slots that carry color and should be read as sRGB / Raw-aware.
+# Node types provided by a plug-in that may not be loaded yet.
+SHADER_PLUGINS = {"usdPreviewSurface": "mayaUsdPlugin"}
+
+# Tried in order when the requested shader does not exist in this Maya.
+FALLBACKS = ("standardSurface", "aiStandardSurface")
+
+# Packed ORM texture: which channel feeds which slot.
+ORM_CHANNELS = (("ao", "R"), ("roughness", "G"), ("metallic", "B"))
+
+# Slots that carry colour (sRGB). Everything else, the ORM included, is data (Raw).
 COLOR_SLOTS = {"albedo", "emission"}
 
 
-def _fallback_node_type(shader_type):
-    """If the studio's Maya lacks the requested node type, degrade gracefully."""
-    if cmds.objExists("defaultShaderList1") and shader_type in cmds.allNodeTypes():
+def _resolve_node_type(shader_type):
+    """The node type to build: the requested one, or the closest one this Maya has."""
+    plugin = SHADER_PLUGINS.get(shader_type)
+    if plugin and shader_type not in cmds.allNodeTypes():
+        try:
+            cmds.loadPlugin(plugin, quiet=True)
+        except Exception as exc:
+            cmds.warning("Could not load {}: {}".format(plugin, exc))
+
+    available = set(cmds.allNodeTypes())
+    if shader_type in SHADER_TABLE and shader_type in available:
         return shader_type
-    # openPBRSurface ships with recent Maya; fall back to aiStandardSurface, then Lambert.
-    for candidate in (shader_type, "aiStandardSurface", "standardSurface", "lambert"):
-        if candidate in cmds.allNodeTypes():
+    for candidate in FALLBACKS:
+        if candidate in available:
+            cmds.warning("This Maya has no '{}' shader; built '{}' instead."
+                         .format(shader_type, candidate))
             return candidate
-    return "lambert"
+    raise RuntimeError("No supported shader found (wanted '{}').".format(shader_type))
 
 
 # --------------------------------------------------------------------------- #
@@ -142,48 +190,42 @@ def _make_file_node(tex_path, slot, material_name):
     cmds.connectAttr(place + ".outUV", file_node + ".uvCoord", force=True)
     cmds.connectAttr(place + ".outUvFilterSize", file_node + ".uvFilterSize", force=True)
 
-    cmds.setAttr(file_node + ".fileTextureName", tex_path, type="string")
-
-    # Colour management: albedo/emission = sRGB, data maps = Raw/linear.
+    # Set before the path, so colour space file rules cannot override the choice below.
     try:
-        if slot in COLOR_SLOTS:
-            cmds.setAttr(file_node + ".colorSpace", "sRGB", type="string")
-        else:
-            cmds.setAttr(file_node + ".colorSpace", "Raw", type="string")
-            cmds.setAttr(file_node + ".ignoreColorSpaceFileRules", True)
+        cmds.setAttr(file_node + ".ignoreColorSpaceFileRules", True)
     except Exception:
         pass
+    cmds.setAttr(file_node + ".fileTextureName", tex_path, type="string")
+    space = "sRGB" if slot in COLOR_SLOTS else "Raw"
+    try:
+        cmds.setAttr(file_node + ".colorSpace", space, type="string")
+    except Exception:
+        cmds.warning("Set the colour space of '{}' to {} by hand.".format(file_node, space))
 
+    if not os.path.isfile(tex_path):
+        cmds.warning("Texture not found: {}".format(tex_path))
     return file_node
 
 
-def _connect_scalar(file_node, shader, plug):
-    """Drive a single float plug from the texture's red channel."""
-    cmds.connectAttr(file_node + ".outColorR", shader + "." + plug, force=True)
-
-
-def _connect_color(file_node, shader, plug):
-    cmds.connectAttr(file_node + ".outColor", shader + "." + plug, force=True)
-
-
-def _connect_normal(file_node, shader, plug, material_name):
-    """Build the file -> bump2d(tangent-space normal) -> shader.normal chain."""
-    bump = cmds.shadingNode("bump2d", asUtility=True,
-                            name=_unique("{}_normal_bump2d".format(material_name)))
-    # 1 = Tangent Space Normals
-    cmds.setAttr(bump + ".bumpInterp", 1)
-    # Normal maps are raw data; feed the red channel to bumpValue and outColor to normalmap input.
-    try:
-        cmds.connectAttr(file_node + ".outColorR", bump + ".bumpValue", force=True)
-    except Exception:
-        pass
-    # Newer Maya exposes 'normalMap'/'outNormal'; connect what exists.
-    if cmds.attributeQuery("outNormal", node=bump, exists=True):
-        cmds.connectAttr(bump + ".outNormal", shader + "." + plug, force=True)
-    else:
-        cmds.connectAttr(bump + ".outNormal" if cmds.objExists(bump + ".outNormal")
-                         else bump + ".outNormalX", shader + "." + plug, force=True)
-    return bump
+def _connect(file_node, shader, plug, kind, material_name, channel="R"):
+    """Wire a file node into a shader plug."""
+    target = shader + "." + plug
+    if kind == "scalar":
+        cmds.connectAttr(file_node + ".outColor" + channel, target, force=True)
+    elif kind == "color":
+        cmds.connectAttr(file_node + ".outColor", target, force=True)
+    elif kind == "usd_normal":
+        # usdPreviewSurface takes the tangent-space normal itself, so the 0..1 texture is
+        # expanded to -1..1 on the file node (what Maya's USD exporter expects too).
+        cmds.setAttr(file_node + ".colorGain", 2, 2, 2, type="double3")
+        cmds.setAttr(file_node + ".colorOffset", -1, -1, -1, type="double3")
+        cmds.connectAttr(file_node + ".outColor", target, force=True)
+    elif kind == "bump":
+        bump = cmds.shadingNode("bump2d", asUtility=True,
+                                name=_unique("{}_normal_bump2d".format(material_name)))
+        cmds.setAttr(bump + ".bumpInterp", 1)  # 1 = tangent space normals
+        cmds.connectAttr(file_node + ".outAlpha", bump + ".bumpValue", force=True)
+        cmds.connectAttr(bump + ".outNormal", target, force=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -191,83 +233,60 @@ def _connect_normal(file_node, shader, plug, material_name):
 # --------------------------------------------------------------------------- #
 
 def _normalize_material_name(name):
-    """Ensure the material is prefixed 'M_' and never carries a texture 'T_' prefix.
+    """The name from the preset, made valid for a Maya node.
 
-    Textures are commonly named 'T_red_rock_albedo', so the derived material can
-    arrive as 'M_T_red_rock' (or plain 'T_red_rock'). Collapse any leading
-    T_/M_ prefixes down to a single 'M_'. Case-insensitive on the prefix.
+    Collapses leading M_/T_ runs ('M_T_red_rock') to one 'M_'. Any other prefix
+    (Settings > Naming in the app) is kept.
     """
-    if not name:
+    name = re.sub(r"[^0-9A-Za-z_]", "_", name or "").strip("_")
+    stem = re.sub(r"^(?:[mt]_)+", "", name, flags=re.IGNORECASE)
+    if not stem:
         return "M_material"
-    stem = name
-    # Peel off any leading run of 'M_' / 'T_' prefixes (in any order/case).
-    changed = True
-    while changed:
-        changed = False
-        for pfx in ("m_", "t_"):
-            if stem.lower().startswith(pfx):
-                stem = stem[len(pfx):]
-                changed = True
-    stem = stem.strip("_") or "material"
-    return "M_" + stem
+    if stem != name or stem[0].isdigit():
+        return "M_" + stem
+    return name
 
 
 def build_material(preset):
     """Create the shader + shading group + texture network from a preset dict.
     Returns (shader_node, shading_group)."""
-    shader_type = preset["shaderType"]
     material_name = _normalize_material_name(preset.get("materialName"))
-    maps = preset.get("maps", {})
+    maps = {slot.lower(): path.replace("\\", "/")
+            for slot, path in preset.get("maps", {}).items() if path}
 
-    node_type = _fallback_node_type(shader_type)
-    table = SHADER_TABLE.get(shader_type, SHADER_TABLE["usdPreviewSurface"])
-    plug_map = table["plugs"]
+    node_type = _resolve_node_type(preset["shaderType"])
+    table = SHADER_TABLE[node_type]
+    plugs = table["plugs"]
 
     shader = cmds.shadingNode(node_type, asShader=True, name=_unique(material_name))
     sg = cmds.sets(renderable=True, noSurfaceShader=True, empty=True,
                    name=_unique(material_name + "SG"))
-    # Connect surface output to the shading group.
-    out_attr = "outColor"
-    cmds.connectAttr(shader + "." + out_attr, sg + ".surfaceShader", force=True)
+    cmds.connectAttr(shader + ".outColor", sg + ".surfaceShader", force=True)
 
     made = []
     for slot, tex_path in maps.items():
-        slot = slot.lower()
-        if not tex_path:
+        if slot == "orm":
             continue
-        # Normalise slashes for the current OS.
-        tex_path = tex_path.replace("\\", "/")
-
-        # AO on shaders without a dedicated input: skip wiring but keep a file node
-        # so the artist can multiply it into baseColor manually if wanted.
-        if slot not in plug_map:
-            if slot == "ao":
-                fn = _make_file_node(tex_path, slot, material_name)
-                made.append(fn)
-                cmds.warning("AO map loaded as '{}' but '{}' has no AO input; "
-                             "wire it into base color manually if needed."
-                             .format(fn, node_type))
-            else:
-                cmds.warning("Slot '{}' not supported by shader '{}', skipped."
-                             .format(slot, node_type))
+        if slot not in plugs:
+            cmds.warning("Slot '{}' not supported by shader '{}', skipped."
+                         .format(slot, node_type))
             continue
-
-        plug, kind = plug_map[slot]
-        # Guard: the fallback shader may not have this plug.
-        if not cmds.attributeQuery(plug, node=shader, exists=True):
-            cmds.warning("Shader '{}' has no plug '{}' for slot '{}', skipped."
-                         .format(node_type, plug, slot))
-            continue
-
+        plug, kind = plugs[slot]
         fn = _make_file_node(tex_path, slot, material_name)
         made.append(fn)
+        _connect(fn, shader, plug, kind, material_name)
+        for attr, value in table["values"].get(slot, {}).items():
+            if cmds.attributeQuery(attr, node=shader, exists=True):
+                cmds.setAttr(shader + "." + attr, value)
 
-        if kind == "color":
-            _connect_color(fn, shader, plug)
-        elif kind == "scalar":
-            _connect_scalar(fn, shader, plug)
-        elif kind == "normal":
-            _connect_normal(fn, shader, plug, material_name)
+    # Packed ORM: one file node, one channel per input. Separate maps, if also present, win.
+    if "orm" in maps:
+        fn = _make_file_node(maps["orm"], "orm", material_name)
+        made.append(fn)
+        for slot, channel in ORM_CHANNELS:
+            if slot not in maps:
+                plug, kind = plugs[slot]
+                _connect(fn, shader, plug, kind, material_name, channel)
 
     print("[GL Map Packer] Built '{}' ({}) with {} texture node(s)."
           .format(shader, node_type, len(made)))

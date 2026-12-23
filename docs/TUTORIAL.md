@@ -98,7 +98,7 @@ Point at a folder, build a stack of steps (pack, convert, flip, resize, PBR fix,
 
 ![Injector tab](images/injector.png)
 
-Send a finished material straight into **Maya** or **Blender**. Drop the maps, press **Export preset**, then run the importer in your DCC (set it up once in Settings → Injector). In Blender you can pack to ORM on export or load an existing ORM.
+Send a finished material straight into **Maya** or **Blender**. Drop the maps, press **Export preset**, then run the importer in your DCC (set it up once in Settings → Injector). For both you can tick **Import as ORM** to pack AO, Roughness and Metallic into one texture on export, or load an ORM you already have. In Maya the ORM drives OpenPBR (base weight, specular roughness, base metalness) or USD Preview Surface (occlusion, roughness, metallic).
 
 ## Settings
 

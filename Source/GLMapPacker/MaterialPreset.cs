@@ -200,7 +200,7 @@ public static class MaterialPreset
 				list.Add(new KeyValuePair<string, string>(Key(mapType), ForwardSlashes(value)));
 			}
 		}
-		// Packed AO / Roughness / Metallic (Blender, Import as ORM). A loaded ORM map is already in the list.
+		// Packed AO / Roughness / Metallic (Import as ORM). A loaded ORM map is already in the list.
 		if (!string.IsNullOrEmpty(ormPath) && !list.Any(kv => kv.Key == "orm"))
 		{
 			list.Add(new KeyValuePair<string, string>("orm", ForwardSlashes(ormPath)));
@@ -224,7 +224,7 @@ public static class MaterialPreset
 		return stringBuilder.ToString();
 	}
 
-	// ---------------------------------------------------------------- ORM packing (Blender)
+	// ---------------------------------------------------------------- ORM packing
 
 	public static bool HasOrmInputs(IDictionary<MapType, string> maps)
 	{
@@ -290,7 +290,7 @@ public static class MaterialPreset
 		PngIO.Write(target, orm, sixteen);
 	}
 
-	// The maps the Blender preset sends when an ORM is used: it replaces AO, Roughness and Metallic.
+	// The maps the preset sends when an ORM is used: it replaces AO, Roughness and Metallic.
 	public static Dictionary<MapType, string> WithoutOrmInputs(IDictionary<MapType, string> maps)
 	{
 		Dictionary<MapType, string> rest = new Dictionary<MapType, string>();

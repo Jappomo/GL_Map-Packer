@@ -26,7 +26,7 @@
 | **Utility** | Adjust: flip the green channel (OpenGL ↔ DirectX normals), flip vertically or horizontally, or invert RGB. Edit size: tiling (with a seam check), resize (smooth, Lanczos or nearest), upscale ×2/×4 (Lanczos or smooth) and fill alpha in 5% steps. |
 | **Renamer** | Batch-rename a folder with search/replace, prefix, suffix and numbering, with a live preview before anything changes. |
 | **Batch** | Process a whole folder with a stack of steps (pack by suffix such as `_AO`/`_Roughness`/`_Metallic`, unpack, flip, resize, convert, PBR auto-correct, rename), with a live preview, export settings, and the sources kept, moved to `RAW` or deleted. |
-| **Injector** | Drop a material's texture maps (several at once are sorted into the slots by suffix), choose the software (Maya or Blender) and export a preset that `Injector.py` builds into a shading network in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender (optionally packing AO, Roughness and Metallic into one ORM texture, or sending an ORM texture you already have). |
+| **Injector** | Drop a material's texture maps (several at once are sorted into the slots by suffix), choose the software (Maya or Blender) and export a preset that `Injector.py` builds into an OpenPBR or USD Preview Surface material in Maya, or that the `Injector_Blender.py` add-on builds into a Principled BSDF material in Blender. Either can pack AO, Roughness and Metallic into one ORM texture, or use an ORM you already have. |
 
 Also:
 
@@ -47,14 +47,16 @@ Also:
 
 ### Download
 
-**[⬇ GLMapPacker-2.0.zip](releases/GLMapPacker-2.0.zip?raw=true)** (about 5 MB) contains:
+**Installer:** **[⬇ GLMapPacker-2.0-Setup.exe](releases/GLMapPacker-2.0-Setup.exe?raw=true)** installs for your user (no admin rights), with Start menu and optional desktop shortcuts and an uninstaller.
+
+**Portable:** **[⬇ GLMapPacker-2.0.zip](releases/GLMapPacker-2.0.zip?raw=true)** (under 1 MB) contains:
 
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab
 - `Injector_Blender.py`: the Blender add-on for the Injector tab
 - `README.txt`: quick start
 
-Unzip it anywhere and double-click `GLMapPacker.exe`. There's nothing to install, and everything runs offline (Base Color → Normal estimates relief from the image detail, no AI model or download). If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the exe isn't code-signed.
+For the portable version, unzip it anywhere and double-click `GLMapPacker.exe`. Everything runs offline (Base Color → Normal estimates relief from the image detail, no AI model or download). If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the files aren't code-signed.
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
 
@@ -83,6 +85,8 @@ The C# source is in [`Source/`](Source). It's a Windows Forms app targeting .NET
    ```
 
 3. The program is written to `Source/bin/Release/GLMapPacker.exe`.
+
+The installer is built with [NSIS](https://nsis.sourceforge.io) from the repository root: `makensis installer/GLMapPacker.nsi`.
 
 ### Project layout
 

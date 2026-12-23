@@ -146,7 +146,7 @@ public partial class MainForm : Form
 	{
 		Text = "GL Map Packer";
 		Font = Ui.Body;
-		MinimumSize = Ui.S(960, 740);
+		MinimumSize = Ui.S(1000, 740);
 		Rectangle work = Screen.PrimaryScreen.WorkingArea;
 		base.Size = new Size(Math.Min(Ui.S(1180), work.Width), Math.Min(Ui.S(820), work.Height));
 		base.StartPosition = FormStartPosition.CenterScreen;
@@ -957,7 +957,7 @@ public partial class MainForm : Form
 
 	private ThemedComboBox softwareCombo;
 
-	// Blender only: pack AO, Roughness and Metallic into one ORM texture and send that.
+	// Pack AO, Roughness and Metallic into one ORM texture and send that.
 	private ThemedCheckBox ormChk;
 
 	private Label injectorDropHint;
@@ -1025,11 +1025,11 @@ public partial class MainForm : Form
 		ormChk = new ThemedCheckBox
 		{
 			Text = "Import as ORM (pack AO, Rough, Metal)",
-			Checked = Settings.BlenderOrm
+			Checked = Settings.InjectorOrm
 		};
 		ormChk.CheckedChanged += delegate
 		{
-			Settings.BlenderOrm = ormChk.Checked;
+			Settings.InjectorOrm = ormChk.Checked;
 			Settings.Save();
 			injectorStatus.ForeColor = Theme.Current.TextMuted;
 			injectorStatus.Text = InjectorHint();
@@ -1105,17 +1105,13 @@ public partial class MainForm : Form
 			mapSlotRow.Size = new Size(inner, Ui.S(46));
 			y += Ui.S(50);
 		}
-		// The packed ORM slot sits in its own section under the separate maps (Blender only).
+		// The packed ORM slot sits in its own section under the separate maps.
 		MapSlotRow ormRow = slotRows[MapType.ORM];
-		ormSectionCap.Visible = ormRow.Visible = IsBlender;
-		if (IsBlender)
-		{
-			ormSectionCap.Location = new Point(Pad, y + Ui.S(12));
-			ormSectionCap.Size = new Size(inner, Ui.S(34));
-			ormRow.Location = new Point(Pad, ormSectionCap.Bottom + Ui.S(4));
-			ormRow.Size = new Size(inner, Ui.S(46));
-			y = ormRow.Bottom;
-		}
+		ormSectionCap.Location = new Point(Pad, y + Ui.S(12));
+		ormSectionCap.Size = new Size(inner, Ui.S(34));
+		ormRow.Location = new Point(Pad, ormSectionCap.Bottom + Ui.S(4));
+		ormRow.Size = new Size(inner, Ui.S(46));
+		y = ormRow.Bottom;
 		injectorDropHint.Location = new Point(Pad, y + Ui.S(14));
 		injectorDropHint.Size = new Size(inner, Ui.S(36));
 		int mx = mapsW + Gap;
@@ -1125,13 +1121,9 @@ public partial class MainForm : Form
 		int min = mw - Pad * 2;
 		int my = Stack(capSoftware, softwareCombo, Pad, injectorMaterialCard.ContentTop, min);
 		my = Stack(capShader, shaderCombo, Pad, my, min);
-		ormChk.Visible = IsBlender;
-		if (ormChk.Visible)
-		{
-			ormChk.Location = new Point(Pad, my - Ui.S(4));
-			ormChk.Width = min;
-			my = ormChk.Bottom + Ui.S(12);
-		}
+		ormChk.Location = new Point(Pad, my - Ui.S(4));
+		ormChk.Width = min;
+		my = ormChk.Bottom + Ui.S(12);
 		materialNameField.Location = new Point(Pad, my);
 		materialNameField.Width = min;
 		injectorStatus.Location = new Point(Pad, materialNameField.Bottom + Ui.S(10));
@@ -1148,7 +1140,7 @@ public partial class MainForm : Form
 		Dictionary<MapType, string> dictionary = new Dictionary<MapType, string>();
 		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
 		{
-			if (!string.IsNullOrEmpty(slotRow.Value.FilePath) && (slotRow.Key != MapType.ORM || IsBlender))
+			if (!string.IsNullOrEmpty(slotRow.Value.FilePath))
 			{
 				dictionary[slotRow.Key] = slotRow.Value.FilePath;
 			}
@@ -1177,7 +1169,7 @@ public partial class MainForm : Form
 					AtlasCore.Map.AO => MapType.AO,
 					AtlasCore.Map.Opacity => MapType.Opacity,
 					AtlasCore.Map.Emissive => MapType.Emission,
-					AtlasCore.Map.ORM when IsBlender => MapType.ORM,
+					AtlasCore.Map.ORM => MapType.ORM,
 					_ => null,
 				};
 			}
@@ -1214,7 +1206,7 @@ public partial class MainForm : Form
 		UpdateOrmState();
 	}
 
-	private bool OrmLoaded => IsBlender && !string.IsNullOrEmpty(slotRows[MapType.ORM].FilePath);
+	private bool OrmLoaded => !string.IsNullOrEmpty(slotRows[MapType.ORM].FilePath);
 
 	// A loaded ORM map replaces AO, Roughness and Metallic: those rows are muted (their files are kept
 	// in case the ORM is cleared) and there is nothing left for Import as ORM to pack.
@@ -1251,7 +1243,7 @@ public partial class MainForm : Form
 	{
 		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
 		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
-		string orm = slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : IsBlender && ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
+		string orm = slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
 		return "Writes " + MaterialPreset.DisplayPath(software) + " for " + text + "." + orm;
 	}
 
@@ -1290,7 +1282,7 @@ public partial class MainForm : Form
 			// A packed ORM was loaded: send it and drop the separate AO, Roughness and Metallic maps.
 			dictionary = MaterialPreset.WithoutOrmInputs(dictionary);
 		}
-		else if (IsBlender && ormChk.Checked)
+		else if (ormChk.Checked)
 		{
 			if (MaterialPreset.HasOrmInputs(dictionary))
 			{
@@ -1371,7 +1363,7 @@ public partial class MainForm : Form
 		BackColor = current.AppBackground;
 		header.BackColor = current.Surface;
 		pageHost.BackColor = current.AppBackground;
-		Panel[] array = new Panel[10] { pagePack, pageUnpack, pageConvert, pageAtlas, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector, pageSettings };
+		Panel[] array = new Panel[11] { pagePack, pageUnpack, pageConvert, pageAtlas, pageMerge, pageValidator, pageBatch, pageUtility, pageRenamer, pageInjector, pageSettings };
 		foreach (Panel panel in array)
 		{
 			panel.BackColor = current.AppBackground;
@@ -1384,6 +1376,7 @@ public partial class MainForm : Form
 		LayoutUnpackPage();
 		LayoutConvertPage();
 		LayoutAtlasPage();
+		LayoutMergePage();
 		LayoutValidatorPage();
 		LayoutBatchPage();
 		LayoutUtilityPage();

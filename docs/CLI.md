@@ -14,7 +14,7 @@ GLMapPacker.exe help
 | `version` | Print name and version. |
 | `convert` | Normal/height/AO/luminance conversions. |
 | `merge` | Combine a model's materials into one texture set by UV. |
-| `validate` | Check a PBR set; optionally write fixed maps. |
+| `validate` | Check a PBR set; optionally write auto-corrected maps. |
 | `pack` / `unpack` | Pack channels into one texture / split them out. |
 | `resize` / `upscale` / `tile` / `fill-alpha` | Size and alpha edits. |
 | `adjust` | Flip green (OpenGL/DirectX), flip, invert. |
@@ -54,7 +54,7 @@ GLMapPacker.exe adjust --in f --out f --op flip-green|flip-v|flip-h|invert
 
 ### atlas
 ```bat
-GLMapPacker.exe atlas --dir <folder> --out <dir> [--size N] [--padding N] [--name Atlas] [--bits 8|16]
+GLMapPacker.exe atlas --dir <folder> --out <dir> [--size N] [--material-size N] [--padding N] [--name Atlas] [--bits 8|16]
 ```
 
 ## Example JSON result

@@ -86,8 +86,19 @@ public static class ImageCore
 			return LoadTga(buffer);
 		}
 		using MemoryStream stream = new MemoryStream(buffer);
-		using Bitmap source = new Bitmap(stream);
-		return CloneArgb32(source);
+		Bitmap source;
+		try
+		{
+			source = new Bitmap(stream);
+		}
+		catch (ArgumentException ex)
+		{
+			throw new InvalidDataException(Path.GetFileName(path) + " isn't an image this app can read.", ex);
+		}
+		using (source)
+		{
+			return CloneArgb32(source);
+		}
 	}
 
 	// GDI+ has no TGA decoder, so TGA files are decoded here.

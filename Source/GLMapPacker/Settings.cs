@@ -83,8 +83,8 @@ public static class Settings
 	// assign_to_selection in the run commands copied from Settings > Injector.
 	public static bool AssignToSelection = true;
 
-	// Injector, Blender: pack AO, Roughness and Metallic into one ORM texture on export.
-	public static bool BlenderOrm;
+	// Injector: pack AO, Roughness and Metallic into one ORM texture on export.
+	public static bool InjectorOrm;
 
 	// Where Install puts Injector.py / Injector_Blender.py; empty uses the default folder.
 	public static string MayaFolder = "";
@@ -214,7 +214,7 @@ public static class Settings
 		BlenderDefault = false;
 		BridgeFolder = "";
 		AssignToSelection = true;
-		BlenderOrm = false;
+		InjectorOrm = false;
 		MayaFolder = "";
 		BlenderFolder = "";
 	}
@@ -276,7 +276,7 @@ public static class Settings
 		BlenderDefault = Bool(d, "injector.blenderDefault", BlenderDefault);
 		BridgeFolder = Str(d, "injector.bridgeFolder", BridgeFolder);
 		AssignToSelection = Bool(d, "injector.assignToSelection", AssignToSelection);
-		BlenderOrm = Bool(d, "injector.blenderOrm", BlenderOrm);
+		InjectorOrm = Bool(d, "injector.orm", Bool(d, "injector.blenderOrm", InjectorOrm));
 		MayaFolder = Str(d, "injector.mayaFolder", MayaFolder);
 		BlenderFolder = Str(d, "injector.blenderFolder", BlenderFolder);
 	}
@@ -309,7 +309,7 @@ public static class Settings
 		v.Add(P("injector.blenderDefault", BlenderDefault));
 		v.Add(P("injector.bridgeFolder", BridgeFolder));
 		v.Add(P("injector.assignToSelection", AssignToSelection));
-		v.Add(P("injector.blenderOrm", BlenderOrm));
+		v.Add(P("injector.orm", InjectorOrm));
 		v.Add(P("injector.mayaFolder", MayaFolder));
 		v.Add(P("injector.blenderFolder", BlenderFolder));
 		StringBuilder sb = new StringBuilder("{\n");

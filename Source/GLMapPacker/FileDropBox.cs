@@ -66,6 +66,9 @@ public class FileDropBox : Control, IThemeable
 		Invalidate();
 	}
 
+	// Raised instead of taking the first file when several are dropped and someone is listening.
+	public event Action<string[]> MultipleDropped;
+
 	public FileDropBox()
 	{
 		SetStyle(ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);
@@ -154,7 +157,14 @@ public class FileDropBox : Control, IThemeable
 		dragHover = false;
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
 		{
-			FilePath = files[0];
+			if (files.Length > 1 && MultipleDropped != null)
+			{
+				MultipleDropped(files);
+			}
+			else
+			{
+				FilePath = files[0];
+			}
 		}
 		Invalidate();
 		base.OnDragDrop(e);

@@ -127,6 +127,7 @@ public partial class MainForm
 			};
 			Settings.MapKind kind = k;
 			box.FileChanged += delegate { OnMergeSlotChanged(kind, box.FilePath); };
+			box.MultipleDropped += AutoFillMergeSlots;
 			mgSlots[k] = box;
 			mgMatCard.Controls.Add(box);
 		}
@@ -136,7 +137,16 @@ public partial class MainForm
 			b.CaptionWidth = Math.Max(b.CaptionWidth, capW);
 		}
 		mgSlotHint = new Label { AutoSize = false, Font = Ui.Small, Visible = false,
-			Text = "Drop a texture on a slot, or drop several onto the model to auto-fill by suffix." };
+			Text = "Drop a texture on a slot, or several at once to fill the slots by suffix." };
+		mgMatCard.AllowDrop = true;
+		mgMatCard.DragEnter += AtlasDragEnter;
+		mgMatCard.DragDrop += delegate(object sender, DragEventArgs e)
+		{
+			if (e.Data.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
+			{
+				AutoFillMergeSlots(files);
+			}
+		};
 		mgMatCard.Controls.Add(mgListPanel);
 		mgMatCard.Controls.Add(mgTexCaption);
 		mgMatCard.Controls.Add(mgSlotHint);
@@ -173,9 +183,11 @@ public partial class MainForm
 		{
 			return;
 		}
-		int leftW = Ui.S(340);
-		int midW = Ui.S(380);
-		int rightW = Math.Max(Ui.S(300), w - leftW - midW - gap * 2);
+		// The side columns narrow with the window so the preview always fits.
+		bool narrow = w < Ui.S(340 + 380 + 300) + gap * 2;
+		int leftW = Ui.S(narrow ? 300 : 340);
+		int midW = Ui.S(narrow ? 320 : 380);
+		int rightW = Math.Max(Ui.S(narrow ? 270 : 300), w - leftW - midW - gap * 2);
 		int pad = TitledCard.Pad;
 
 		mgModelCard.Location = new Point(0, 0);
@@ -208,7 +220,9 @@ public partial class MainForm
 		int mx = pad;
 		int mcw = midW - pad * 2;
 		int my = mgMatCard.ContentTop;
-		int listH = Ui.S(200);
+		// The list gives up height first when the window is short.
+		int below = Ui.S(12 + 22 + 6 + 40) + MergeSlots.Length * Ui.S(48) + pad;
+		int listH = Math.Max(Ui.S(84), Math.Min(Ui.S(200), h - my - below));
 		mgListPanel.Location = new Point(mx, my); mgListPanel.Size = new Size(mcw, listH);
 		my = mgListPanel.Bottom + Ui.S(12);
 		mgTexCaption.Location = new Point(mx, my); mgTexCaption.Size = new Size(mcw, Ui.S(22)); my = mgTexCaption.Bottom + Ui.S(6);
@@ -308,9 +322,11 @@ public partial class MainForm
 		{
 			return;
 		}
-		int rw = mgListPanel.ClientSize.Width - Ui.S(4);
-		int y = 0;
 		int rh = Ui.S(36);
+		// Leave room for the vertical scroll bar when the rows don't fit, or a horizontal one appears too.
+		bool scrolls = mgListPanel.Controls.Count * (rh + Ui.S(4)) > mgListPanel.Height;
+		int rw = mgListPanel.Width - Ui.S(4) - (scrolls ? SystemInformation.VerticalScrollBarWidth : 0);
+		int y = mgListPanel.AutoScrollPosition.Y;
 		foreach (Control row in mgListPanel.Controls)
 		{
 			row.Location = new Point(0, y);
@@ -361,6 +377,47 @@ public partial class MainForm
 				mgModel.Materials[mgSelected].Maps.TryGetValue(k, out string p);
 				box.SetFileSilently(p);
 			}
+		}
+	}
+
+	// Puts each dropped texture in the selected material's slot its suffix names (Settings > Naming).
+	private void AutoFillMergeSlots(string[] files)
+	{
+		if (mgModel == null || mgSelected < 0)
+		{
+			Notifier.Warning("Load a model first, then drop its textures.");
+			return;
+		}
+		List<string> skipped = new List<string>();
+		HashSet<Settings.MapKind> filled = new HashSet<Settings.MapKind>();
+		foreach (string f in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+		{
+			Settings.MapKind? kind = !File.Exists(f) || !AtlasCore.Detect(f, out AtlasCore.Map map, out _) ? null : map switch
+			{
+				AtlasCore.Map.Albedo => Settings.MapKind.Albedo,
+				AtlasCore.Map.Normal => Settings.MapKind.Normal,
+				AtlasCore.Map.Roughness => Settings.MapKind.Roughness,
+				AtlasCore.Map.Metallic => Settings.MapKind.Metallic,
+				AtlasCore.Map.AO => Settings.MapKind.AO,
+				AtlasCore.Map.Height => Settings.MapKind.Height,
+				_ => (Settings.MapKind?)null,
+			};
+			if (kind == null || !filled.Add(kind.Value))
+			{
+				skipped.Add(Path.GetFileName(f));
+				continue;
+			}
+			OnMergeSlotChanged(kind.Value, f);
+		}
+		ShowMergeSlots();
+		string text = "Assigned " + filled.Count + (filled.Count == 1 ? " map" : " maps") + " to " + mgModel.Materials[mgSelected].Name + ".";
+		if (skipped.Count > 0)
+		{
+			Notifier.Info(text + " Not assigned: " + string.Join(", ", skipped));
+		}
+		else
+		{
+			Notifier.Success(text);
 		}
 	}
 
@@ -581,25 +638,35 @@ public partial class MainForm
 		{
 			ModelMesh model = mgModel;
 			MergeCore.Result result = await Task.Run(() => MergeCore.Combine(model, opt, progress));
+			// A GLB embeds its textures, so files are only needed when asked for or for an OBJ to point at.
+			bool writeTex = wantTex || !model.IsGltf;
+			List<string> targets = new List<string>();
+			if (writeTex)
+			{
+				targets.AddRange(result.Maps.Keys.Select(k => Path.Combine(outDir, baseName + "_" + MergeExport.SuffixFor(k) + ".png")));
+			}
+			if (wantModel)
+			{
+				targets.Add(Path.Combine(outDir, baseName + (model.IsGltf ? ".glb" : ".obj")));
+			}
+			if (!ConfirmReplace(targets))
+			{
+				return;
+			}
 			string firstFile = null;
 			await Task.Run(() =>
 			{
 				Dictionary<Settings.MapKind, string> tex = null;
-				if (wantTex || wantModel)
+				if (writeTex)
 				{
 					tex = MergeExport.WriteTextures(result, outDir, baseName, sixteen);
 					firstFile = tex.Count > 0 ? Path.Combine(outDir, tex.Values.First()) : null;
-				}
-				if (!wantTex)
-				{
-					// Model-only: write the maps so the model has files to reference, then remove them.
-					// (We keep them; they are what the model points at.)
 				}
 				if (wantModel)
 				{
 					string modelOut = model.IsGltf
 						? ModelLoaders.WriteGlb(model, outDir, baseName, result)
-						: MergeExport.WriteObj(model, outDir, baseName, tex);
+						: MergeExport.WriteObj(model, outDir, baseName, tex, result.Materials);
 					firstFile ??= modelOut;
 				}
 			});

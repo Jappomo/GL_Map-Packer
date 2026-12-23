@@ -74,7 +74,7 @@ const TOOLS = [
     description: 'Pack a folder of texture sets into one atlas per map type.',
     required: ['dir', 'out'],
     props: { dir: S('string', 'Folder of texture sets'), out: S('string', 'Output directory'),
-      size: S('integer', 'Atlas size px'), padding: S('integer', 'Padding px'), name: S('string', 'Base name'),
+      size: S('integer', 'Atlas size px'), 'material-size': S('integer', 'Tile size per material px (default 1024)'), padding: S('integer', 'Padding px'), name: S('string', 'Base name'),
       bits: S('integer', 'PNG bit depth: 8 or 16') } },
 ];
 
@@ -101,12 +101,14 @@ function runCli(command, params) {
 function send(msg) { process.stdout.write(JSON.stringify(msg) + '\n'); }
 
 async function handle(msg) {
-  const { id, method, params } = msg;
+  const { id, method, params = {} } = msg;
   if (method === 'initialize') {
     send({ jsonrpc: '2.0', id, result: {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
       serverInfo: { name: 'gl-map-packer', version: '2.0' } } });
+  } else if (method === 'ping') {
+    send({ jsonrpc: '2.0', id, result: {} });
   } else if (method === 'tools/list') {
     send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(t => ({
       name: t.name, description: t.description,
@@ -125,6 +127,7 @@ async function handle(msg) {
 }
 
 let buf = '';
+process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => {
   buf += chunk;
   let nl;

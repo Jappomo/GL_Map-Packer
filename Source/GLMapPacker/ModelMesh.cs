@@ -55,13 +55,20 @@ public sealed class ModelMesh
 	public static ModelMesh Load(string path)
 	{
 		string ext = Path.GetExtension(path).ToLowerInvariant();
-		return ext switch
+		try
 		{
-			".obj" => ModelLoaders.LoadObj(path),
-			".gltf" => ModelLoaders.LoadGltf(path),
-			".glb" => ModelLoaders.LoadGltf(path),
-			_ => throw new InvalidDataException("Merge reads OBJ and glTF/GLB models. '" + ext + "' isn't supported."),
-		};
+			return ext switch
+			{
+				".obj" => ModelLoaders.LoadObj(path),
+				".gltf" => ModelLoaders.LoadGltf(path),
+				".glb" => ModelLoaders.LoadGltf(path),
+				_ => throw new InvalidDataException("Merge reads OBJ and glTF/GLB models. '" + ext + "' isn't supported."),
+			};
+		}
+		catch (Exception ex) when (ex is IndexOutOfRangeException || ex is ArgumentException || ex is FormatException || ex is NullReferenceException || ex is InvalidCastException)
+		{
+			throw new InvalidDataException(Path.GetFileName(path) + " is damaged or isn't a valid " + ext.TrimStart('.').ToUpperInvariant() + " file.", ex);
+		}
 	}
 
 	// Rasterizes every triangle of one material into a coverage mask (true = covered), top-left origin.
@@ -182,6 +189,7 @@ public sealed class ObjData
 	public readonly List<int> CornT = new List<int>();   // 0-based uv index, or -1
 	public readonly List<int> CornN = new List<int>();   // 0-based normal index, or -1
 	public readonly List<int> FaceStart = new List<int> { 0 };
+	public readonly List<int> FaceMat = new List<int>(); // material id per face
 }
 
 // Parsed glTF geometry (one entry per primitive), enough to write a single-material GLB back out.

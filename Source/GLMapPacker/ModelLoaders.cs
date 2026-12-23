@@ -101,6 +101,7 @@ public static partial class ModelLoaders
 					o.CornV.Add(vp[i]); o.CornT.Add(vt[i]); o.CornN.Add(vn[i]);
 				}
 				o.FaceStart.Add(o.CornV.Count);
+				o.FaceMat.Add(curMat);
 				// Fan-triangulate for the UV masks (skip faces without UVs).
 				if (!hasUv)
 				{
@@ -211,7 +212,7 @@ public static partial class ModelLoaders
 			{
 				continue;
 			}
-			string file = MtlTexturePath(val);
+			string file = File.Exists(Path.Combine(dir, val)) ? val : MtlTexturePath(val);
 			string full = Path.IsPathRooted(file) ? file : Path.Combine(dir, file);
 			if (File.Exists(full) && !cur.Maps.ContainsKey(slot.Value))
 			{
@@ -220,7 +221,7 @@ public static partial class ModelLoaders
 		}
 	}
 
-	// map_* lines may carry options (e.g. "-bm 1.0 rock_Normal.png"); the file is the last token.
+	// map_* lines may carry options (e.g. "-bm 1.0 rock_Normal.png"); then the file is the last token.
 	private static string MtlTexturePath(string val)
 	{
 		string[] toks = val.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);

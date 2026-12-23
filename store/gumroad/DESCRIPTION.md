@@ -49,7 +49,7 @@ Load an OBJ or glTF/GLB model with several materials on one UV channel, and bake
 Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
 
 **Injector for Maya and Blender**
-Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In Blender you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
+Drop a material's maps and they sort themselves into the right slots by suffix. Export, then build the material in one click: OpenPBR or USD Preview Surface in Maya, Principled BSDF in Blender. In both you can pack AO, Roughness and Metallic into an ORM on export, or use an ORM you already have.
 
 **Your pipeline, your rules**
 Set your texture and material prefixes and the suffix list for every map type once: Batch, Atlas, Convert and the Injector all follow them. Tune the Validator's ranges (albedo sRGB, metal reflectance, roughness) and save Batch stacks as reusable presets.
@@ -59,7 +59,7 @@ Six themes, interface sizes from 75% to 200%, and a full illustrated tutorial.
 
 ## What's included
 
-- `GLMapPacker.exe` (no install, just unzip and run)
+- An installer (no admin rights needed) and a portable version (unzip and run)
 - `Injector.py` (Maya) and `Injector_Blender.py` (Blender add-on)
 - Quick start guide
 

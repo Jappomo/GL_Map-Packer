@@ -61,12 +61,19 @@ public static partial class ModelLoaders
 		List<int> triUv = new List<int>();
 		List<int> triMat = new List<int>();
 
-		foreach (object meshObj in Json.Arr(Json.Get(root, "meshes")) ?? new List<object>())
+		foreach (KeyValuePair<object, double[]> instance in MeshInstances(root))
 		{
+			object meshObj = instance.Key;
+			double[] world = instance.Value;
 			foreach (object prim in Json.Arr(Json.Get(meshObj, "primitives")) ?? new List<object>())
 			{
 				object attrs = Json.Get(prim, "attributes");
-				if (!Json.Has(attrs, "POSITION"))
+				int mode = Json.Int(prim, "mode", 4);
+				if (Json.Has(Json.Get(prim, "extensions"), "KHR_draco_mesh_compression"))
+				{
+					throw new InvalidDataException("The model uses Draco compression, which isn't supported. Export it without mesh compression.");
+				}
+				if (!Json.Has(attrs, "POSITION") || mode < 4)
 				{
 					continue;
 				}
@@ -76,6 +83,8 @@ public static partial class ModelLoaders
 				int[] indices = Json.Has(prim, "indices")
 					? ReadIndices(buffers, views, accessors, Json.Int(prim, "indices", -1))
 					: Sequential(pos.Length / 3);
+				indices = ToTriangleList(indices, mode);
+				Transform(world, pos, nrm, indices);
 
 				int matId = Json.Has(prim, "material") ? Json.Int(prim, "material", -1) : -1;
 				if (matId < 0)
@@ -97,7 +106,8 @@ public static partial class ModelLoaders
 					for (int i = 0; i < uv.Length / 2; i++)
 					{
 						tu.Add(uv[i * 2]);
-						tv.Add(uv[i * 2 + 1]);
+						// glTF puts v = 0 at the top of the image; Tv is bottom-up like OBJ.
+						tv.Add(1f - uv[i * 2 + 1]);
 					}
 					for (int i = 0; i + 2 < indices.Length; i += 3)
 					{
@@ -125,6 +135,170 @@ public static partial class ModelLoaders
 
 		ExtractGltfTextures(m, root, buffers, views, dir);
 		return m;
+	}
+
+	// Every mesh placed by the scene's node tree, with its world matrix (column-major). Files without a
+	// scene list each mesh once, untransformed.
+	private static List<KeyValuePair<object, double[]>> MeshInstances(Dictionary<string, object> root)
+	{
+		List<object> meshes = Json.Arr(Json.Get(root, "meshes")) ?? new List<object>();
+		List<object> nodes = Json.Arr(Json.Get(root, "nodes")) ?? new List<object>();
+		List<object> scenes = Json.Arr(Json.Get(root, "scenes")) ?? new List<object>();
+		List<KeyValuePair<object, double[]>> found = new List<KeyValuePair<object, double[]>>();
+		double[] identity = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
+		void Visit(int index, double[] parent, int depth)
+		{
+			if (index < 0 || index >= nodes.Count || depth > 256)
+			{
+				return;
+			}
+			object node = nodes[index];
+			double[] world = Multiply(parent, LocalMatrix(node));
+			int mesh = Json.Int(node, "mesh", -1);
+			if (mesh >= 0 && mesh < meshes.Count)
+			{
+				// A skinned mesh is placed by its joints, not by its node.
+				found.Add(new KeyValuePair<object, double[]>(meshes[mesh], Json.Has(node, "skin") ? identity : world));
+			}
+			foreach (object child in Json.Arr(Json.Get(node, "children")) ?? new List<object>())
+			{
+				Visit(Convert.ToInt32(child), world, depth + 1);
+			}
+		}
+
+		int scene = Json.Int(root, "scene", 0);
+		if (scene >= 0 && scene < scenes.Count)
+		{
+			foreach (object n in Json.Arr(Json.Get(scenes[scene], "nodes")) ?? new List<object>())
+			{
+				Visit(Convert.ToInt32(n), identity, 0);
+			}
+		}
+		if (found.Count == 0)
+		{
+			foreach (object mesh in meshes)
+			{
+				found.Add(new KeyValuePair<object, double[]>(mesh, identity));
+			}
+		}
+		return found;
+	}
+
+	private static double[] Doubles(object node, string key, params double[] fallback)
+	{
+		List<object> list = Json.Arr(Json.Get(node, key));
+		if (list == null || list.Count != fallback.Length)
+		{
+			return fallback;
+		}
+		double[] a = new double[list.Count];
+		for (int i = 0; i < a.Length; i++)
+		{
+			a[i] = Convert.ToDouble(list[i]);
+		}
+		return a;
+	}
+
+	// A node's matrix, or its translation * rotation * scale.
+	private static double[] LocalMatrix(object node)
+	{
+		if (Json.Has(node, "matrix"))
+		{
+			return Doubles(node, "matrix", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+		}
+		double[] t = Doubles(node, "translation", 0, 0, 0);
+		double[] r = Doubles(node, "rotation", 0, 0, 0, 1);
+		double[] s = Doubles(node, "scale", 1, 1, 1);
+		double x = r[0], y = r[1], z = r[2], w = r[3];
+		return new[]
+		{
+			(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+			2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+			2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+			t[0], t[1], t[2], 1,
+		};
+	}
+
+	private static double[] Multiply(double[] a, double[] b)
+	{
+		double[] m = new double[16];
+		for (int c = 0; c < 4; c++)
+		{
+			for (int r = 0; r < 4; r++)
+			{
+				for (int k = 0; k < 4; k++)
+				{
+					m[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+				}
+			}
+		}
+		return m;
+	}
+
+	// Moves a primitive into world space, in place. A mirroring matrix also flips the winding.
+	private static void Transform(double[] m, float[] pos, float[] nrm, int[] indices)
+	{
+		for (int i = 0; i + 2 < pos.Length; i += 3)
+		{
+			double x = pos[i], y = pos[i + 1], z = pos[i + 2];
+			pos[i] = (float)(m[0] * x + m[4] * y + m[8] * z + m[12]);
+			pos[i + 1] = (float)(m[1] * x + m[5] * y + m[9] * z + m[13]);
+			pos[i + 2] = (float)(m[2] * x + m[6] * y + m[10] * z + m[14]);
+		}
+		// Cofactors: the inverse transpose times the determinant, so normals survive uneven scaling.
+		double c00 = m[5] * m[10] - m[9] * m[6], c01 = m[8] * m[6] - m[4] * m[10], c02 = m[4] * m[9] - m[8] * m[5];
+		double c10 = m[9] * m[2] - m[1] * m[10], c11 = m[0] * m[10] - m[8] * m[2], c12 = m[8] * m[1] - m[0] * m[9];
+		double c20 = m[1] * m[6] - m[5] * m[2], c21 = m[4] * m[2] - m[0] * m[6], c22 = m[0] * m[5] - m[4] * m[1];
+		double det = m[0] * c00 + m[4] * c10 + m[8] * c20;
+		double sign = det < 0 ? -1 : 1;
+		if (nrm != null)
+		{
+			for (int i = 0; i + 2 < nrm.Length; i += 3)
+			{
+				double x = nrm[i], y = nrm[i + 1], z = nrm[i + 2];
+				double nx = (c00 * x + c01 * y + c02 * z) * sign;
+				double ny = (c10 * x + c11 * y + c12 * z) * sign;
+				double nz = (c20 * x + c21 * y + c22 * z) * sign;
+				double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+				if (len > 0)
+				{
+					nrm[i] = (float)(nx / len);
+					nrm[i + 1] = (float)(ny / len);
+					nrm[i + 2] = (float)(nz / len);
+				}
+			}
+		}
+		if (det < 0)
+		{
+			for (int i = 0; i + 2 < indices.Length; i += 3)
+			{
+				(indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
+			}
+		}
+	}
+
+	// Mode 4 is already a triangle list; 5 is a strip and 6 a fan.
+	private static int[] ToTriangleList(int[] idx, int mode)
+	{
+		if (mode == 4)
+		{
+			return idx;
+		}
+		List<int> list = new List<int>();
+		for (int i = 0; i + 2 < idx.Length; i++)
+		{
+			if (mode == 6)
+			{
+				list.Add(idx[0]); list.Add(idx[i + 1]); list.Add(idx[i + 2]);
+			}
+			else
+			{
+				bool odd = (i & 1) == 1;
+				list.Add(idx[i]); list.Add(idx[odd ? i + 2 : i + 1]); list.Add(idx[odd ? i + 1 : i + 2]);
+			}
+		}
+		return list.ToArray();
 	}
 
 	private static void ReadGlb(string path, out string json, out byte[] bin)
@@ -174,7 +348,12 @@ public static partial class ModelLoaders
 	{
 		object acc = accessors[accessorIndex];
 		int viewIndex = Json.Int(acc, "bufferView", -1);
+		if (viewIndex < 0 || Json.Has(acc, "sparse"))
+		{
+			throw new InvalidDataException("The model uses compressed or sparse geometry, which isn't supported. Export it without compression.");
+		}
 		object view = views[viewIndex];
+		bool normalized = Json.Get(acc, "normalized") is true;
 		int compType = Json.Int(acc, "componentType", 5126);
 		int count = Json.Int(acc, "count");
 		int numComp = ComponentCount(Json.Str(acc, "type", "SCALAR"));
@@ -189,7 +368,19 @@ public static partial class ModelLoaders
 			int baseOff = viewOffset + accOffset + i * stride;
 			for (int c = 0; c < numComp; c++)
 			{
-				result[i * numComp + c] = ReadComponentFloat(buf, baseOff + c * compSize, compType);
+				float v = ReadComponentFloat(buf, baseOff + c * compSize, compType);
+				if (normalized)
+				{
+					v = compType switch
+					{
+						5120 => Math.Max(v / 127f, -1f),
+						5121 => v / 255f,
+						5122 => Math.Max(v / 32767f, -1f),
+						5123 => v / 65535f,
+						_ => v,
+					};
+				}
+				result[i * numComp + c] = v;
 			}
 		}
 		return result;
@@ -218,7 +409,8 @@ public static partial class ModelLoaders
 		int[] result = new int[count];
 		for (int i = 0; i < count; i++)
 		{
-			result[i] = (int)ReadComponentFloat(buf, off + i * size, compType);
+			int at = off + i * size;
+			result[i] = size == 1 ? buf[at] : size == 2 ? BitConverter.ToUInt16(buf, at) : (int)BitConverter.ToUInt32(buf, at);
 		}
 		return result;
 	}
@@ -293,27 +485,29 @@ public static partial class ModelLoaders
 			string nrmTex = ImagePath(Json.Int(Json.Get(mat, "normalTexture"), "index", -1));
 			if (nrmTex != null) dst.Maps[Settings.MapKind.Normal] = nrmTex;
 			string aoTex = ImagePath(Json.Int(Json.Get(mat, "occlusionTexture"), "index", -1));
-			if (aoTex != null) dst.Maps[Settings.MapKind.AO] = aoTex;
+			if (aoTex != null)
+			{
+				// Occlusion is the red channel; the image is often a packed ORM.
+				FloatImage aoImg = FloatImage.Load(aoTex);
+				if (aoImg.Channels > 1)
+				{
+					aoTex = Path.Combine(temp, "mat" + mi + "_ao.png");
+					PngIO.Write(aoTex, ExtractChannel(aoImg, 0), aoImg.SourceBitDepth > 8);
+				}
+				dst.Maps[Settings.MapKind.AO] = aoTex;
+			}
 
 			// metallicRoughness: G = roughness, B = metallic. Split into two single-channel maps.
 			string mrTex = ImagePath(Json.Int(Json.Get(pbr, "metallicRoughnessTexture"), "index", -1));
 			if (mrTex != null)
 			{
-				try
-				{
-					FloatImage mr = FloatImage.Load(mrTex);
-					FloatImage rough = ExtractChannel(mr, 1);
-					FloatImage metal = ExtractChannel(mr, 2);
-					string rp = Path.Combine(temp, "mat" + mi + "_rough.png");
-					string mp = Path.Combine(temp, "mat" + mi + "_metal.png");
-					PngIO.Write(rp, rough, false);
-					PngIO.Write(mp, metal, false);
-					dst.Maps[Settings.MapKind.Roughness] = rp;
-					dst.Maps[Settings.MapKind.Metallic] = mp;
-				}
-				catch
-				{
-				}
+				FloatImage mr = FloatImage.Load(mrTex);
+				string rp = Path.Combine(temp, "mat" + mi + "_rough.png");
+				string mp = Path.Combine(temp, "mat" + mi + "_metal.png");
+				PngIO.Write(rp, ExtractChannel(mr, 1), mr.SourceBitDepth > 8);
+				PngIO.Write(mp, ExtractChannel(mr, 2), mr.SourceBitDepth > 8);
+				dst.Maps[Settings.MapKind.Roughness] = rp;
+				dst.Maps[Settings.MapKind.Metallic] = mp;
 			}
 		}
 	}
@@ -333,10 +527,10 @@ public static partial class ModelLoaders
 
 public static partial class ModelLoaders
 {
-	// ---- GLB writing (single merged material) --------------------------------
+	// ---- GLB writing ----------------------------------------------------------
 
-	// Writes the model back out as a .glb with one material referencing the merged maps. Geometry is taken
-	// from the parsed glTF primitives; every primitive is pointed at the single merged material.
+	// Writes the model back out as a .glb with the merged maps embedded. Geometry is taken from the parsed
+	// glTF primitives. Merged materials become one; any material left out of the merge keeps its own maps.
 	public static string WriteGlb(ModelMesh model, string dir, string baseName, MergeCore.Result result)
 	{
 		Directory.CreateDirectory(dir);
@@ -363,8 +557,21 @@ public static partial class ModelLoaders
 			return bufferViews.Count - 1;
 		}
 
+		// Output material index per source material: 0 is the merged one.
+		Dictionary<int, int> outMaterial = new Dictionary<int, int>();
+		List<int> kept = new List<int>();
+		foreach (int id in result.Materials)
+		{
+			outMaterial[id] = 0;
+		}
+
 		foreach (GltfData.Prim prim in model.Gltf.Prims)
 		{
+			if (!outMaterial.TryGetValue(prim.Material, out int outMat))
+			{
+				kept.Add(prim.Material);
+				outMat = outMaterial[prim.Material] = kept.Count;
+			}
 			Dictionary<string, object> attrs = new Dictionary<string, object>();
 
 			int posView = AddView(FloatBytes(prim.Pos), 34962);
@@ -404,15 +611,13 @@ public static partial class ModelLoaders
 			});
 			primitivesJson.Add(new Dictionary<string, object>
 			{
-				["attributes"] = attrs, ["indices"] = accessors.Count - 1, ["material"] = 0,
+				["attributes"] = attrs, ["indices"] = accessors.Count - 1, ["material"] = outMat,
 			});
 		}
 
-		// Images for the merged material.
 		List<object> images = new List<object>();
 		List<object> textures = new List<object>();
-		Dictionary<string, object> pbr = new Dictionary<string, object> { ["metallicFactor"] = 1.0, ["roughnessFactor"] = 1.0 };
-		Dictionary<string, object> material = new Dictionary<string, object> { ["name"] = "Merged", ["pbrMetallicRoughness"] = pbr };
+		List<object> materials = new List<object>();
 
 		int AddImage(byte[] png)
 		{
@@ -422,22 +627,38 @@ public static partial class ModelLoaders
 			return textures.Count - 1;
 		}
 
-		if (result.Maps.TryGetValue(Settings.MapKind.Albedo, out FloatImage alb))
+		void AddMaterial(string name, Dictionary<Settings.MapKind, FloatImage> maps)
 		{
-			pbr["baseColorTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(alb)) };
+			FloatImage mr = BuildMetallicRoughness(maps);
+			// Without a metallic/roughness map the factors are the material: plain, non-metal.
+			Dictionary<string, object> pbr = new Dictionary<string, object>
+			{
+				["metallicFactor"] = mr != null ? 1.0 : 0.0, ["roughnessFactor"] = mr != null ? 1.0 : 0.5,
+			};
+			Dictionary<string, object> material = new Dictionary<string, object> { ["name"] = name, ["pbrMetallicRoughness"] = pbr };
+			materials.Add(material);
+			if (maps.TryGetValue(Settings.MapKind.Albedo, out FloatImage alb))
+			{
+				pbr["baseColorTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(alb)) };
+			}
+			if (mr != null)
+			{
+				pbr["metallicRoughnessTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(mr)) };
+			}
+			if (maps.TryGetValue(Settings.MapKind.Normal, out FloatImage nrm))
+			{
+				material["normalTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(nrm)) };
+			}
+			if (maps.TryGetValue(Settings.MapKind.AO, out FloatImage ao))
+			{
+				material["occlusionTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(ao)) };
+			}
 		}
-		FloatImage mr = BuildMetallicRoughness(result);
-		if (mr != null)
+
+		AddMaterial("Merged", result.Maps);
+		foreach (int id in kept)
 		{
-			pbr["metallicRoughnessTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(mr)) };
-		}
-		if (result.Maps.TryGetValue(Settings.MapKind.Normal, out FloatImage nrm))
-		{
-			material["normalTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(nrm)) };
-		}
-		if (result.Maps.TryGetValue(Settings.MapKind.AO, out FloatImage ao))
-		{
-			material["occlusionTexture"] = new Dictionary<string, object> { ["index"] = AddImage(PngBytes(ao)) };
+			AddMaterial(model.Materials[id].Name, MergeCore.LoadMaps(model.Materials[id]));
 		}
 
 		Dictionary<string, object> root = new Dictionary<string, object>
@@ -447,7 +668,7 @@ public static partial class ModelLoaders
 			["scenes"] = new List<object> { new Dictionary<string, object> { ["nodes"] = new List<object> { 0 } } },
 			["nodes"] = new List<object> { new Dictionary<string, object> { ["mesh"] = 0 } },
 			["meshes"] = new List<object> { new Dictionary<string, object> { ["primitives"] = primitivesJson } },
-			["materials"] = new List<object> { material },
+			["materials"] = materials,
 			["samplers"] = new List<object> { new Dictionary<string, object>() },
 			["accessors"] = accessors,
 			["bufferViews"] = bufferViews,
@@ -464,16 +685,20 @@ public static partial class ModelLoaders
 		return path;
 	}
 
-	private static FloatImage BuildMetallicRoughness(MergeCore.Result r)
+	private static FloatImage BuildMetallicRoughness(Dictionary<Settings.MapKind, FloatImage> maps)
 	{
-		bool hasR = r.Maps.TryGetValue(Settings.MapKind.Roughness, out FloatImage rough);
-		bool hasM = r.Maps.TryGetValue(Settings.MapKind.Metallic, out FloatImage metal);
+		bool hasR = maps.TryGetValue(Settings.MapKind.Roughness, out FloatImage rough);
+		bool hasM = maps.TryGetValue(Settings.MapKind.Metallic, out FloatImage metal);
 		if (!hasR && !hasM)
 		{
 			return null;
 		}
 		int w = (hasR ? rough : metal).Width;
 		int h = (hasR ? rough : metal).Height;
+		if (hasR && hasM && (metal.Width != w || metal.Height != h))
+		{
+			metal = metal.Resize(w, h);
+		}
 		FloatImage mr = new FloatImage(w, h, 3) { SourceBitDepth = 8 };
 		for (int i = 0; i < w * h; i++)
 		{

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace GLMapPacker;
@@ -26,15 +27,15 @@ public static class MergeExport
 		foreach (KeyValuePair<Settings.MapKind, FloatImage> kv in result.Maps)
 		{
 			string file = baseName + "_" + SuffixFor(kv.Key) + ".png";
-			bool sixteen = sixteenBit && kv.Value.SourceBitDepth > 8;
-			PngIO.Write(Path.Combine(dir, file), kv.Value, sixteen);
+			PngIO.Write(Path.Combine(dir, file), kv.Value, sixteenBit);
 			written[kv.Key] = file;
 		}
 		return written;
 	}
 
-	// Re-exports an OBJ model collapsed to a single material that references the merged textures.
-	public static string WriteObj(ModelMesh model, string dir, string baseName, Dictionary<Settings.MapKind, string> texFiles)
+	// Re-exports an OBJ model: merged materials become one that references the merged textures; any
+	// material left out of the merge keeps its own (by full path).
+	public static string WriteObj(ModelMesh model, string dir, string baseName, Dictionary<Settings.MapKind, string> texFiles, List<int> merged)
 	{
 		Directory.CreateDirectory(dir);
 		string objPath = Path.Combine(dir, baseName + ".obj");
@@ -59,11 +60,18 @@ public static class MergeExport
 			{
 				w.WriteLine("vn " + Num(o.Vn[i]) + " " + Num(o.Vn[i + 1]) + " " + Num(o.Vn[i + 2]));
 			}
-			w.WriteLine("usemtl " + matName);
+			string current = null;
 			int faces = o.FaceStart.Count - 1;
 			StringBuilder sb = new StringBuilder();
 			for (int fi = 0; fi < faces; fi++)
 			{
+				int mat = o.FaceMat[fi];
+				string name = merged.Contains(mat) ? matName : model.Materials[mat].Name;
+				if (name != current)
+				{
+					w.WriteLine("usemtl " + name);
+					current = name;
+				}
 				sb.Clear();
 				sb.Append('f');
 				for (int ci = o.FaceStart[fi]; ci < o.FaceStart[fi + 1]; ci++)
@@ -88,15 +96,24 @@ public static class MergeExport
 			}
 		}
 
-		WriteMtl(Path.Combine(dir, mtlName), matName, texFiles);
+		using (StreamWriter w = new StreamWriter(Path.Combine(dir, mtlName), false, new UTF8Encoding(false)))
+		{
+			w.NewLine = "\n";
+			w.WriteLine("# GL Map Packer - merged material");
+			WriteMtl(w, matName, texFiles);
+			for (int i = 0; i < model.Materials.Count; i++)
+			{
+				if (!merged.Contains(i))
+				{
+					WriteMtl(w, model.Materials[i].Name, model.Materials[i].Maps.ToDictionary(kv => kv.Key, kv => Path.GetFullPath(kv.Value).Replace('\\', '/')));
+				}
+			}
+		}
 		return objPath;
 	}
 
-	private static void WriteMtl(string path, string matName, Dictionary<Settings.MapKind, string> texFiles)
+	private static void WriteMtl(StreamWriter w, string matName, Dictionary<Settings.MapKind, string> texFiles)
 	{
-		using StreamWriter w = new StreamWriter(path, false, new UTF8Encoding(false));
-		w.NewLine = "\n";
-		w.WriteLine("# GL Map Packer - merged material");
 		w.WriteLine("newmtl " + matName);
 		w.WriteLine("Kd 1.000 1.000 1.000");
 		if (texFiles.TryGetValue(Settings.MapKind.Albedo, out string alb)) w.WriteLine("map_Kd " + alb);

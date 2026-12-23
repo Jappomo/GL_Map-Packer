@@ -229,7 +229,11 @@ public static class Json
 			case '\n': sb.Append("\\n"); break;
 			case '\r': sb.Append("\\r"); break;
 			case '\t': sb.Append("\\t"); break;
-			default: sb.Append(c); break;
+			default:
+				// ASCII-only output: survives any console code page and is valid JSON for control characters.
+				if (c < ' ' || c > '~') sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
+				else sb.Append(c);
+				break;
 			}
 		}
 		sb.Append('"');
