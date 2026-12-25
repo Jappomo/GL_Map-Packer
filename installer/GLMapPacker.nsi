@@ -2,6 +2,7 @@
 ; Installs for the current user only, so it never asks for admin rights.
 Unicode true
 !include "MUI2.nsh"
+!include "WinMessages.nsh"
 
 !define NAME "GL Map Packer"
 !define VERSION "2.0"
@@ -13,6 +14,7 @@ InstallDir "$LOCALAPPDATA\Programs\GL Map Packer"
 InstallDirRegKey HKCU "${UNINST}" "InstallLocation"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+ManifestDPIAware true
 BrandingText "${NAME} ${VERSION}"
 
 VIProductVersion "2.0.0.0"
@@ -25,8 +27,14 @@ VIAddVersionKey "LegalCopyright" "${NAME}"
 !define MUI_ICON "../Source/app.ico"
 !define MUI_UNICON "../Source/app.ico"
 !define MUI_ABORTWARNING
+!define MUI_COMPONENTSPAGE_NODESC
+!define MUI_WELCOMEFINISHPAGE_BITMAP "art/side.bmp"
+; The image control is widened to the full header by the Banner macro below.
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "art/banner_100.bmp"
+!define MUI_CUSTOMFUNCTION_GUIINIT ShowBanner
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.ShowBanner
 !define MUI_FINISHPAGE_RUN "$INSTDIR\GLMapPacker.exe"
-!insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -34,6 +42,36 @@ VIAddVersionKey "LegalCopyright" "${NAME}"
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+; Stretches the header image over the whole top bar, using the artwork closest to the screen's scaling,
+; and hides the page title that would sit on top of it.
+!macro Banner un
+Function ${un}ShowBanner
+  InitPluginsDir
+  GetDlgItem $0 $HWNDPARENT 1034
+  System::Call "*(i,i,i,i)p.r1"
+  System::Call "user32::GetClientRect(p$0,p$1)"
+  System::Call "*$1(i,i,i.r2,i.r3)"
+  System::Free $1
+  ${If} $3 <= 64
+    File "/oname=$PLUGINSDIR\banner.bmp" "art/banner_100.bmp"
+  ${ElseIf} $3 <= 92
+    File "/oname=$PLUGINSDIR\banner.bmp" "art/banner_150.bmp"
+  ${Else}
+    File "/oname=$PLUGINSDIR\banner.bmp" "art/banner_200.bmp"
+  ${EndIf}
+  GetDlgItem $0 $HWNDPARENT 1046
+  System::Call "user32::SetWindowPos(p$0,p0,i0,i0,ir2,ir3,i0x14)"
+  System::Call "user32::LoadImage(p0,t'$PLUGINSDIR\banner.bmp',i0,ir2,ir3,i0x10)p.r1"
+  SendMessage $0 ${STM_SETIMAGE} 0 $1
+  GetDlgItem $0 $HWNDPARENT 1037
+  System::Call "user32::SetWindowPos(p$0,p0,i0,i0,i0,i0,i0x14)"
+  GetDlgItem $0 $HWNDPARENT 1038
+  System::Call "user32::SetWindowPos(p$0,p0,i0,i0,i0,i0,i0x14)"
+FunctionEnd
+!macroend
+!insertmacro Banner ""
+!insertmacro Banner "un."
 
 Function .onInit
   ; .NET Framework 4.8 reports release 528040 or higher.
