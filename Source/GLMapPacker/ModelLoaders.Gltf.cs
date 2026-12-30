@@ -482,6 +482,14 @@ public static partial class ModelLoaders
 			object pbr = Json.Get(mat, "pbrMetallicRoughness");
 			string baseTex = ImagePath(Json.Int(Json.Get(pbr, "baseColorTexture"), "index", -1));
 			if (baseTex != null) dst.Maps[Settings.MapKind.Albedo] = baseTex;
+			if (Json.Has(pbr, "baseColorFactor"))
+			{
+				// Factors are linear; the base color texture is sRGB.
+				double[] f = Doubles(pbr, "baseColorFactor", 1, 1, 1, 1);
+				dst.Factors[Settings.MapKind.Albedo] = new[] { ToSrgb(f[0]), ToSrgb(f[1]), ToSrgb(f[2]), (float)f[3] };
+			}
+			dst.Factors[Settings.MapKind.Roughness] = new[] { (float)(Json.Get(pbr, "roughnessFactor") is double rf ? rf : 1.0) };
+			dst.Factors[Settings.MapKind.Metallic] = new[] { (float)(Json.Get(pbr, "metallicFactor") is double mf ? mf : 1.0) };
 			string nrmTex = ImagePath(Json.Int(Json.Get(mat, "normalTexture"), "index", -1));
 			if (nrmTex != null) dst.Maps[Settings.MapKind.Normal] = nrmTex;
 			string aoTex = ImagePath(Json.Int(Json.Get(mat, "occlusionTexture"), "index", -1));
@@ -512,6 +520,12 @@ public static partial class ModelLoaders
 		}
 	}
 
+	private static float ToSrgb(double v)
+	{
+		v = Math.Max(0, Math.Min(1, v));
+		return (float)(v <= 0.0031308 ? v * 12.92 : 1.055 * Math.Pow(v, 1 / 2.4) - 0.055);
+	}
+
 	private static FloatImage ExtractChannel(FloatImage img, int ch)
 	{
 		FloatImage dst = new FloatImage(img.Width, img.Height, 1) { SourceBitDepth = img.SourceBitDepth };
@@ -530,8 +544,8 @@ public static partial class ModelLoaders
 	// ---- GLB writing ----------------------------------------------------------
 
 	// Writes the model back out as a .glb with the merged maps embedded. Geometry is taken from the parsed
-	// glTF primitives. Merged materials become one; any material left out of the merge keeps its own maps.
-	public static string WriteGlb(ModelMesh model, string dir, string baseName, MergeCore.Result result)
+	// glTF primitives. Each texture set becomes one material; any material in no set keeps its own maps.
+	public static string WriteGlb(ModelMesh model, string dir, string baseName, params MergeCore.Result[] sets)
 	{
 		Directory.CreateDirectory(dir);
 		string path = Path.Combine(dir, baseName + ".glb");
@@ -557,12 +571,15 @@ public static partial class ModelLoaders
 			return bufferViews.Count - 1;
 		}
 
-		// Output material index per source material: 0 is the merged one.
+		// Output material index per source material: the sets come first.
 		Dictionary<int, int> outMaterial = new Dictionary<int, int>();
 		List<int> kept = new List<int>();
-		foreach (int id in result.Materials)
+		for (int i = 0; i < sets.Length; i++)
 		{
-			outMaterial[id] = 0;
+			foreach (int id in sets[i].Materials)
+			{
+				outMaterial[id] = i;
+			}
 		}
 
 		foreach (GltfData.Prim prim in model.Gltf.Prims)
@@ -570,7 +587,7 @@ public static partial class ModelLoaders
 			if (!outMaterial.TryGetValue(prim.Material, out int outMat))
 			{
 				kept.Add(prim.Material);
-				outMat = outMaterial[prim.Material] = kept.Count;
+				outMat = outMaterial[prim.Material] = sets.Length + kept.Count - 1;
 			}
 			Dictionary<string, object> attrs = new Dictionary<string, object>();
 
@@ -655,7 +672,10 @@ public static partial class ModelLoaders
 			}
 		}
 
-		AddMaterial("Merged", result.Maps);
+		foreach (MergeCore.Result set in sets)
+		{
+			AddMaterial(set.Name, set.Maps);
+		}
 		foreach (int id in kept)
 		{
 			AddMaterial(model.Materials[id].Name, MergeCore.LoadMaps(model.Materials[id]));

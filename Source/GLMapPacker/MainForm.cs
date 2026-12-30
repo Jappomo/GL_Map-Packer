@@ -236,7 +236,7 @@ public partial class MainForm : Form
 		new ToolTip().SetToolTip(helpButton, "Tutorial");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
-		tabs.Tabs = new string[10] { "Pack", "Unpack", "Convert", "Atlas", "Merge", "Validator", "Utility", "Renamer", "Batch", "Injector" };
+		tabs.Tabs = new string[10] { "Pack", "Unpack", "Convert", "Atlas", "Mesh", "Validator", "Utility", "Renamer", "Batch", "Injector" };
 		// Injector always stays last, set apart by a small dotted separator.
 		tabs.SeparatorBefore = tabs.Tabs.Length - 1;
 		tabs.Width = tabs.PreferredWidth;

@@ -14,6 +14,7 @@ GLMapPacker.exe help
 | `version` | Print name and version. |
 | `convert` | Normal/height/AO/luminance conversions. |
 | `merge` | Combine a model's materials into one texture set by UV. |
+| `transfer` | Copy textures from one mesh to another with different UVs or topology. |
 | `validate` | Check a PBR set; optionally write auto-corrected maps. |
 | `pack` / `unpack` | Pack channels into one texture / split them out. |
 | `resize` / `upscale` / `tile` / `fill-alpha` | Size and alpha edits. |
@@ -25,6 +26,12 @@ GLMapPacker.exe help
 GLMapPacker.exe convert --mode <m> --in <file> --out <file> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]
 ```
 Modes: `normal-to-height`, `height-to-normal`, `height-to-ao`, `color-to-luminance`, `color-to-normal`, `normal-to-ao`.
+
+### transfer
+```bat
+GLMapPacker.exe transfer --source <file> --dest <file> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--material name] [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]
+```
+Both models must be in the same place, size and pose (`--fit` handles different units or positions), and the destination needs UVs. A GLB source brings its own textures; the map options add or replace them, for every source material or only `--material`. `coverage_pct` in the result is how much of the destination found a source surface, and `warnings` says what to check.
 
 ### merge
 ```bat

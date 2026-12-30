@@ -16,7 +16,7 @@ public static class Cli
 
 	public static readonly string[] Commands =
 	{
-		"version", "convert", "merge", "validate", "pack", "unpack",
+		"version", "convert", "merge", "transfer", "validate", "pack", "unpack",
 		"resize", "upscale", "tile", "fill-alpha", "adjust", "atlas"
 	};
 
@@ -38,6 +38,7 @@ public static class Cli
 				"version" => Ok(new Dictionary<string, object> { ["name"] = "GL Map Packer", ["version"] = MainForm.VersionString }),
 				"convert" => Convert(a),
 				"merge" => Merge(a),
+				"transfer" => Transfer(a),
 				"validate" => Validate(a),
 				"pack" => Pack(a),
 				"unpack" => Unpack(a),
@@ -178,7 +179,7 @@ public static class Cli
 		if (wantModel)
 		{
 			string m = mesh.IsGltf ? ModelLoaders.WriteGlb(mesh, outDir, baseName, result)
-				: MergeExport.WriteObj(mesh, outDir, baseName, tex, mats);
+				: MergeExport.WriteObj(mesh, outDir, baseName, new[] { result }, new[] { tex });
 			outputs.Add(Full(m));
 		}
 		return Ok(new Dictionary<string, object>
@@ -186,6 +187,59 @@ public static class Cli
 			["command"] = "merge", ["materials"] = mats.Count, ["resolution"] = res,
 			["overlap_texels"] = result.Overlap?.ConflictTexels ?? 0,
 			["outputs"] = outputs, ["dir"] = Full(outDir),
+		});
+	}
+
+	private static int Transfer(Args a)
+	{
+		string sourcePath = a.Req("source");
+		string destPath = a.Req("dest");
+		string outDir = a.Req("out");
+		ModelMesh source = ModelMesh.Load(sourcePath);
+		ModelMesh dest = ModelMesh.Load(destPath);
+		// Textures given by hand go to every source material, or only the one named with --material.
+		string only = a.Str("material", null);
+		if (only != null && source.MaterialIndex(only) < 0)
+		{
+			throw new UsageError("No material '" + only + "'. The source has: " + string.Join(", ", source.Materials.Select(m => m.Name)) + ".");
+		}
+		foreach (Settings.MapKind k in MergeCore.OutputMaps)
+		{
+			string path = a.Str(k.ToString().ToLowerInvariant(), null);
+			if (path == null) continue;
+			if (!File.Exists(path)) return Fail("Texture not found: " + path, 1);
+			foreach (ModelMesh.Material m in source.Materials.Where(m => only == null || m.Name == only))
+			{
+				m.Maps[k] = path;
+			}
+		}
+		if (TransferCore.Kinds(source).Count == 0)
+		{
+			throw new UsageError("The source has no textures. Pass --albedo, --normal, --roughness, --metallic, --ao or --height.");
+		}
+		TransferCore.Options opt = new TransferCore.Options
+		{
+			Resolution = a.Str("resolution", "auto").Equals("auto", StringComparison.OrdinalIgnoreCase)
+				? MergeCore.AutoResolution(source, Enumerable.Range(0, source.Materials.Count).ToList())
+				: a.Int("resolution", 2048),
+			Distance = a.Float("distance", 5f) / 100f,
+			Fit = a.Flag("fit"),
+			DirectX = a.Str("format", "opengl").Equals("directx", StringComparison.OrdinalIgnoreCase),
+			Samples = a.Int("samples", 2),
+			Bleed = a.Int("bleed", 8),
+			Padding = a.Str("padding", "infinite").Equals("normal", StringComparison.OrdinalIgnoreCase)
+				? MergeCore.PaddingMode.Normal : MergeCore.PaddingMode.Infinite,
+		};
+		if (opt.Resolution < 1 || opt.Resolution > EditSize.MaxSide) throw new UsageError("--resolution must be auto or 1 to " + EditSize.MaxSide + ".");
+		if (!(opt.Distance > 0f)) throw new UsageError("--distance is a percentage of the model's size, above 0.");
+		TransferCore.Result result = TransferCore.Run(source, dest, opt);
+		string baseName = Path.GetFileNameWithoutExtension(destPath) + "_Transfer";
+		List<string> files = MergeExport.WriteTransfer(dest, result, outDir, baseName, !a.Flag("no-textures"), !a.Flag("no-model"), a.Int("bits", 8) >= 16);
+		return Ok(new Dictionary<string, object>
+		{
+			["command"] = "transfer", ["resolution"] = result.Resolution, ["texture_sets"] = result.Sets.Count,
+			["coverage_pct"] = Round(result.Coverage * 100), ["warnings"] = result.Warnings,
+			["outputs"] = files.Select(Full).ToList(),
 		});
 	}
 
@@ -437,6 +491,8 @@ public static class Cli
 			+ "  convert   --mode <m> --in <f> --out <f> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]\n"
 			+ "            modes: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao\n"
 			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--no-textures] [--no-model] [--bits 8|16]\n"
+			+ "  transfer  --source <f> --dest <f> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--material name]\n"
+			+ "            [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]\n"
 			+ "  validate  [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--fix --out-dir d] [--bits 8|16]\n"
 			+ "  pack      --r file[:R|G|B|A] --g ... --b ... [--a ...] --out <f>\n"
 			+ "  unpack    --in <f> [--out-dir d]\n"

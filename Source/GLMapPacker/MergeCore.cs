@@ -36,6 +36,10 @@ public static class MergeCore
 		public ModelMesh.Overlap Overlap;
 		// The material ids that were merged.
 		public List<int> Materials = new List<int>();
+		// Material name in the exported model.
+		public string Name = "Merged";
+		// Transfer only: texels that found no source surface.
+		public bool[] Missed;
 	}
 
 	// A material's own maps at their own size, for materials left out of the merge.
@@ -210,7 +214,7 @@ public static class MergeCore
 	}
 
 	// Adapts an image to a target channel count (RGBA albedo, RGB normal, or single-channel gray).
-	private static FloatImage Adapt(FloatImage img, int ch)
+	internal static FloatImage Adapt(FloatImage img, int ch)
 	{
 		if (img.Channels == ch)
 		{
@@ -243,7 +247,7 @@ public static class MergeCore
 	// Fills empty texels with their nearest filled texel's colour, out to maxDist pixels (int.MaxValue
 	// for an unbounded "infinite" fill). A single breadth-first sweep from every filled texel, so it is
 	// O(width * height) regardless of how far the colour has to travel.
-	private static void Bleed(FloatImage img, bool[] filled, int maxDist)
+	internal static void Bleed(FloatImage img, bool[] filled, int maxDist)
 	{
 		if (maxDist <= 0)
 		{

@@ -2,7 +2,7 @@ GL Map Packer 2.0
 =================
 
 Texture toolkit for game art: Pack, Unpack, Convert (normal / height / AO),
-Atlas, Validator, Batch (process a whole folder), Utility (flip and invert),
+Atlas, Mesh (merge materials, transfer textures between models), Validator, Batch (process a whole folder), Utility (flip and invert),
 Renamer and a material Injector for Maya and Blender.
 
 Requirements

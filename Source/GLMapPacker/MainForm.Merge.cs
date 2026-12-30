@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace GLMapPacker;
 
-// The Merge tab: load a model, assign each material's textures, choose which materials to combine, and bake
+// The Merge half of the Mesh tab: load a model, assign each material's textures, choose which materials to combine, and bake
 // them into one texture set (and optionally a single-material model) using the UVs as masks. Core logic is
 // in MergeCore / ModelMesh / MergeExport.
 public partial class MainForm
@@ -161,6 +161,7 @@ public partial class MainForm
 		pageMerge.Controls.Add(mgModelCard);
 		pageMerge.Controls.Add(mgMatCard);
 		pageMerge.Controls.Add(mgPreviewCard);
+		BuildTransferPage();
 		pageMerge.Resize += delegate { LayoutMergePage(); };
 	}
 
@@ -178,7 +179,8 @@ public partial class MainForm
 	{
 		int gap = Ui.S(16);
 		int w = pageMerge.Width;
-		int h = pageMerge.Height;
+		int top = Ui.S(46);
+		int h = pageMerge.Height - top;
 		if (w <= 0 || h <= 0)
 		{
 			return;
@@ -190,11 +192,14 @@ public partial class MainForm
 		int rightW = Math.Max(Ui.S(narrow ? 270 : 300), w - leftW - midW - gap * 2);
 		int pad = TitledCard.Pad;
 
-		mgModelCard.Location = new Point(0, 0);
+		meshMode.Bounds = new Rectangle(0, 0, Math.Min(w, Ui.S(300)), Ui.S(34));
+		LayoutTransferPage(top, leftW, midW, rightW, gap, h);
+
+		mgModelCard.Location = new Point(0, top);
 		mgModelCard.Size = new Size(leftW, h);
-		mgMatCard.Location = new Point(leftW + gap, 0);
+		mgMatCard.Location = new Point(leftW + gap, top);
 		mgMatCard.Size = new Size(midW, h);
-		mgPreviewCard.Location = new Point(leftW + gap + midW + gap, 0);
+		mgPreviewCard.Location = new Point(leftW + gap + midW + gap, top);
 		mgPreviewCard.Size = new Size(rightW, h);
 
 		// Model card contents.
@@ -202,7 +207,7 @@ public partial class MainForm
 		int cw = leftW - pad * 2;
 		int y = mgModelCard.ContentTop;
 		mgModelBox.Location = new Point(x, y); mgModelBox.Size = new Size(cw, Ui.S(44)); y = mgModelBox.Bottom + Ui.S(10);
-		mgSummary.Location = new Point(x, y); mgSummary.Size = new Size(cw, Ui.S(72)); y = mgSummary.Bottom + Ui.S(8);
+		mgSummary.Location = new Point(x, y); mgSummary.Size = new Size(cw, Ui.S(48)); y = mgSummary.Bottom + Ui.S(8);
 		mgCapRes.Location = new Point(x, y); y += Ui.S(20);
 		mgResCombo.Location = new Point(x, y); mgResCombo.Width = cw; y = mgResCombo.Bottom + Ui.S(12);
 		mgBleed.Location = new Point(x, y); mgBleed.Width = cw; y = mgBleed.Bottom + Ui.S(12);
@@ -214,7 +219,7 @@ public partial class MainForm
 		mgBitToggle.Location = new Point(x, y); mgBitToggle.Size = new Size(cw, Ui.S(34)); y = mgBitToggle.Bottom + Ui.S(14);
 		int botY = h - pad - Ui.S(42);
 		mgCombineBtn.Location = new Point(x, botY); mgCombineBtn.Size = new Size(cw, Ui.S(42));
-		mgProgress.Location = new Point(x, botY - Ui.S(18)); mgProgress.Size = new Size(cw, Ui.S(8));
+		mgProgress.Location = new Point(x, botY - Ui.S(12)); mgProgress.Size = new Size(cw, Ui.S(8));
 
 		// Materials card: list on top, slots below.
 		int mx = pad;
@@ -388,8 +393,20 @@ public partial class MainForm
 			Notifier.Warning("Load a model first, then drop its textures.");
 			return;
 		}
-		List<string> skipped = new List<string>();
-		HashSet<Settings.MapKind> filled = new HashSet<Settings.MapKind>();
+		Dictionary<Settings.MapKind, string> found = SortBySuffix(files, out List<string> skipped);
+		foreach (KeyValuePair<Settings.MapKind, string> kv in found)
+		{
+			OnMergeSlotChanged(kv.Key, kv.Value);
+		}
+		ShowMergeSlots();
+		ReportSorted(found.Count, mgModel.Materials[mgSelected].Name, skipped);
+	}
+
+	// Which map each file is, by its suffix (Settings > Naming). The first file wins a map.
+	private static Dictionary<Settings.MapKind, string> SortBySuffix(string[] files, out List<string> skipped)
+	{
+		Dictionary<Settings.MapKind, string> found = new Dictionary<Settings.MapKind, string>();
+		skipped = new List<string>();
 		foreach (string f in files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
 		{
 			Settings.MapKind? kind = !File.Exists(f) || !AtlasCore.Detect(f, out AtlasCore.Map map, out _) ? null : map switch
@@ -402,15 +419,21 @@ public partial class MainForm
 				AtlasCore.Map.Height => Settings.MapKind.Height,
 				_ => (Settings.MapKind?)null,
 			};
-			if (kind == null || !filled.Add(kind.Value))
+			if (kind == null || found.ContainsKey(kind.Value))
 			{
 				skipped.Add(Path.GetFileName(f));
-				continue;
 			}
-			OnMergeSlotChanged(kind.Value, f);
+			else
+			{
+				found[kind.Value] = f;
+			}
 		}
-		ShowMergeSlots();
-		string text = "Assigned " + filled.Count + (filled.Count == 1 ? " map" : " maps") + " to " + mgModel.Materials[mgSelected].Name + ".";
+		return found;
+	}
+
+	private static void ReportSorted(int count, string material, List<string> skipped)
+	{
+		string text = "Assigned " + count + (count == 1 ? " map" : " maps") + " to " + material + ".";
 		if (skipped.Count > 0)
 		{
 			Notifier.Info(text + " Not assigned: " + string.Join(", ", skipped));
@@ -666,7 +689,7 @@ public partial class MainForm
 				{
 					string modelOut = model.IsGltf
 						? ModelLoaders.WriteGlb(model, outDir, baseName, result)
-						: MergeExport.WriteObj(model, outDir, baseName, tex, result.Materials);
+						: MergeExport.WriteObj(model, outDir, baseName, new[] { result }, new[] { tex });
 					firstFile ??= modelOut;
 				}
 			});

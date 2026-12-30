@@ -16,6 +16,8 @@ public sealed class ModelMesh
 		public string Name;
 		// Auto-detected source textures by map type (may be empty; the user can fill the rest).
 		public readonly Dictionary<Settings.MapKind, string> Maps = new Dictionary<Settings.MapKind, string>();
+		// Plain values a glTF material uses where it has no texture.
+		public readonly Dictionary<Settings.MapKind, float[]> Factors = new Dictionary<Settings.MapKind, float[]>();
 	}
 
 	public sealed class Overlap

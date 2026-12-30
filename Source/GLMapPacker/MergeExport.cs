@@ -33,20 +33,81 @@ public static class MergeExport
 		return written;
 	}
 
-	// Re-exports an OBJ model: merged materials become one that references the merged textures; any
-	// material left out of the merge keeps its own (by full path).
-	public static string WriteObj(ModelMesh model, string dir, string baseName, Dictionary<Settings.MapKind, string> texFiles, List<int> merged)
+	// File name stem of one transferred texture set. With several sets each carries its material's name.
+	public static string SetName(TransferCore.Result result, int index, string baseName)
+	{
+		if (result.Sets.Count == 1)
+		{
+			return baseName;
+		}
+		string name = result.Sets[index].Name;
+		foreach (char c in Path.GetInvalidFileNameChars().Concat("<>:\"/\\|?* "))
+		{
+			name = name.Replace(c, '_');
+		}
+		// Two materials can end up with the same name once cleaned.
+		return baseName + "_" + name + (result.Sets.Take(index).Any(s => string.Equals(s.Name, result.Sets[index].Name, StringComparison.OrdinalIgnoreCase)) ? "_" + index : "");
+	}
+
+	// Writes a transfer: every set's textures, and the destination model wearing them. Returns full paths.
+	public static List<string> WriteTransfer(ModelMesh dest, TransferCore.Result result, string dir, string baseName, bool textures, bool model, bool sixteenBit)
+	{
+		List<string> written = new List<string>();
+		List<Dictionary<Settings.MapKind, string>> files = new List<Dictionary<Settings.MapKind, string>>();
+		// A GLB embeds its textures; an OBJ needs the files.
+		if (textures || (model && !dest.IsGltf))
+		{
+			for (int i = 0; i < result.Sets.Count; i++)
+			{
+				files.Add(WriteTextures(result.Sets[i], dir, SetName(result, i, baseName), sixteenBit));
+				written.AddRange(files[i].Values.Select(f => Path.Combine(dir, f)));
+			}
+		}
+		if (model)
+		{
+			written.Add(dest.IsGltf ? ModelLoaders.WriteGlb(dest, dir, baseName, result.Sets.ToArray()) : WriteObj(dest, dir, baseName, result.Sets, files));
+		}
+		return written;
+	}
+
+	// The files WriteTransfer would write, for the replace warning.
+	public static List<string> TransferTargets(ModelMesh dest, TransferCore.Result result, string dir, string baseName, bool textures, bool model)
+	{
+		List<string> list = new List<string>();
+		for (int i = 0; i < result.Sets.Count && (textures || (model && !dest.IsGltf)); i++)
+		{
+			list.AddRange(result.Sets[i].Maps.Keys.Select(k => Path.Combine(dir, SetName(result, i, baseName) + "_" + SuffixFor(k) + ".png")));
+		}
+		if (model)
+		{
+			list.Add(Path.Combine(dir, baseName + (dest.IsGltf ? ".glb" : ".obj")));
+		}
+		return list;
+	}
+
+	// Re-exports an OBJ model: each texture set becomes one material that references its files; any
+	// material in no set keeps its own (by full path).
+	public static string WriteObj(ModelMesh model, string dir, string baseName, IList<MergeCore.Result> sets, IList<Dictionary<Settings.MapKind, string>> texFiles)
 	{
 		Directory.CreateDirectory(dir);
 		string objPath = Path.Combine(dir, baseName + ".obj");
 		string mtlName = baseName + ".mtl";
 		ObjData o = model.Obj;
-		const string matName = "Merged";
+		string[] names = model.Materials.Select(m => m.Name).ToArray();
+		HashSet<int> inSet = new HashSet<int>();
+		foreach (MergeCore.Result set in sets)
+		{
+			foreach (int id in set.Materials)
+			{
+				names[id] = set.Name;
+				inSet.Add(id);
+			}
+		}
 
 		using (StreamWriter w = new StreamWriter(objPath, false, new UTF8Encoding(false)))
 		{
 			w.NewLine = "\n";
-			w.WriteLine("# GL Map Packer - merged model");
+			w.WriteLine("# GL Map Packer");
 			w.WriteLine("mtllib " + mtlName);
 			for (int i = 0; i < o.V.Count; i += 3)
 			{
@@ -65,8 +126,7 @@ public static class MergeExport
 			StringBuilder sb = new StringBuilder();
 			for (int fi = 0; fi < faces; fi++)
 			{
-				int mat = o.FaceMat[fi];
-				string name = merged.Contains(mat) ? matName : model.Materials[mat].Name;
+				string name = names[o.FaceMat[fi]];
 				if (name != current)
 				{
 					w.WriteLine("usemtl " + name);
@@ -99,11 +159,14 @@ public static class MergeExport
 		using (StreamWriter w = new StreamWriter(Path.Combine(dir, mtlName), false, new UTF8Encoding(false)))
 		{
 			w.NewLine = "\n";
-			w.WriteLine("# GL Map Packer - merged material");
-			WriteMtl(w, matName, texFiles);
+			w.WriteLine("# GL Map Packer");
+			for (int i = 0; i < sets.Count; i++)
+			{
+				WriteMtl(w, sets[i].Name, texFiles[i]);
+			}
 			for (int i = 0; i < model.Materials.Count; i++)
 			{
-				if (!merged.Contains(i))
+				if (!inSet.Contains(i))
 				{
 					WriteMtl(w, model.Materials[i].Name, model.Materials[i].Maps.ToDictionary(kv => kv.Key, kv => Path.GetFullPath(kv.Value).Replace('\\', '/')));
 				}

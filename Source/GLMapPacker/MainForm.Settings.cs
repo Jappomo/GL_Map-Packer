@@ -697,6 +697,7 @@ public partial class MainForm
 		StHint("Examples:", 14);
 		StHint("GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png", 2);
 		StHint("GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite", 2);
+		StHint("GLMapPacker.exe transfer --source old.glb --dest new.glb --out textures/", 2);
 		StHint("GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png", 2);
 		StHint("GLMapPacker.exe help   lists every command.", 6);
 		FlatButton copyExamples = StButton("Copy examples");
@@ -732,6 +733,7 @@ public partial class MainForm
 		return "GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png --detail balanced\n"
 			+ "GLMapPacker.exe convert --mode height-to-ao --in height.png --out ao.png\n"
 			+ "GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite\n"
+			+ "GLMapPacker.exe transfer --source old.glb --dest new.glb --out textures/\n"
 			+ "GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png --ao o.png\n"
 			+ "GLMapPacker.exe pack --r ao.png --g rough.png --b metal.png --out orm.png\n"
 			+ "GLMapPacker.exe upscale --in tex.png --out tex2x.png --factor 2\n";

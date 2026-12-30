@@ -45,6 +45,9 @@ Pack several materials into one atlas per map type (Albedo, Normal, packed ORM) 
 **Merge**
 Load an OBJ or glTF/GLB model with several materials on one UV channel, and bake them into a single texture set by reading the UVs: each material's faces mask what it owns, so two materials become one. Assign each material's maps by dragging them into its slots, check for UV overlap in the preview, and export the merged textures plus the model collapsed to one material, so it draws in a single pass.
 
+**Transfer**
+Move every texture from one model to another with different UVs or topology: a new unwrap, a retopologised mesh, a LOD. Load both, press Transfer, check each map and export the textures and the model. Normal maps are converted to the new UVs, not just copied.
+
 **Utility & Renamer**
 Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
 
