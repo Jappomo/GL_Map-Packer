@@ -63,7 +63,7 @@ Drop texture sets into the **Layer Stack**, give each a size, drag to reorder, t
 
 ![Merge](images/merge.png)
 
-In the **Mesh** tab, on **Merge**:
+In the **Mesh** tab, set **Operation** to **Merge materials**.
 
 Combine several of a model's materials into **one** texture set, using the UVs to decide which material owns each texel. For a model that has one UV channel but several materials (so it needs several textures), this bakes it down so it draws in one pass. Reads OBJ and glTF/GLB.
 
@@ -76,7 +76,7 @@ Combine several of a model's materials into **one** texture set, using the UVs t
 
 ![Transfer](images/transfer.png)
 
-In the **Mesh** tab, switch to **Transfer** to move textures from one model to another with different UVs or topology: a new unwrap, a retopologised mesh, a LOD.
+In the **Mesh** tab, set **Operation** to **Transfer textures** to move textures from one model to another with different UVs or topology: a new unwrap, a retopologised mesh, a LOD.
 
 1. **Source**: drop the model with the textures. A GLB brings its own; for an OBJ, drop the textures on the slots.
 2. **Destination**: drop the model that receives them. It needs UVs.

@@ -67,7 +67,7 @@ public partial class MainForm
 		pageMerge = new Panel { Dock = DockStyle.Fill };
 
 		// ---- Model + output card ----
-		mgModelCard = Card("Model");
+		mgModelCard = Card("Mesh");
 		mgModelBox = new FileDropBox
 		{
 			Caption = "Model",
@@ -85,7 +85,7 @@ public partial class MainForm
 
 		mgCapRes = Caption("Output resolution");
 		mgResCombo = new ThemedComboBox();
-		mgResCombo.Items.AddRange(new object[] { "Auto (largest source)", "512 px", "1024 px", "2048 px", "4096 px", "8192 px" });
+		mgResCombo.Items.AddRange(new object[] { "Auto (largest)", "512 px", "1024 px", "2048 px", "4096 px", "8192 px" });
 		mgResCombo.SelectedIndex = 0;
 
 		mgBleed = new ThemedSlider("Edge bleed", 0.0, 32.0, 8.0, 0, " px");
@@ -179,8 +179,7 @@ public partial class MainForm
 	{
 		int gap = Ui.S(16);
 		int w = pageMerge.Width;
-		int top = Ui.S(46);
-		int h = pageMerge.Height - top;
+		int h = pageMerge.Height;
 		if (w <= 0 || h <= 0)
 		{
 			return;
@@ -192,31 +191,31 @@ public partial class MainForm
 		int rightW = Math.Max(Ui.S(narrow ? 270 : 300), w - leftW - midW - gap * 2);
 		int pad = TitledCard.Pad;
 
-		meshMode.Bounds = new Rectangle(0, 0, Math.Min(w, Ui.S(300)), Ui.S(34));
-		LayoutTransferPage(top, leftW, midW, rightW, gap, h);
+		LayoutTransferPage(leftW, midW, rightW, gap, h);
 
-		mgModelCard.Location = new Point(0, top);
+		mgModelCard.Location = new Point(0, 0);
 		mgModelCard.Size = new Size(leftW, h);
-		mgMatCard.Location = new Point(leftW + gap, top);
+		mgMatCard.Location = new Point(leftW + gap, 0);
 		mgMatCard.Size = new Size(midW, h);
-		mgPreviewCard.Location = new Point(leftW + gap + midW + gap, top);
+		mgPreviewCard.Location = new Point(leftW + gap + midW + gap, 0);
 		mgPreviewCard.Size = new Size(rightW, h);
 
 		// Model card contents.
 		int x = pad;
 		int cw = leftW - pad * 2;
-		int y = mgModelCard.ContentTop;
+		int y = Stack(mgCapOp, mgOpCombo, x, mgModelCard.ContentTop, cw);
 		mgModelBox.Location = new Point(x, y); mgModelBox.Size = new Size(cw, Ui.S(44)); y = mgModelBox.Bottom + Ui.S(10);
 		mgSummary.Location = new Point(x, y); mgSummary.Size = new Size(cw, Ui.S(48)); y = mgSummary.Bottom + Ui.S(8);
-		mgCapRes.Location = new Point(x, y); y += Ui.S(20);
-		mgResCombo.Location = new Point(x, y); mgResCombo.Width = cw; y = mgResCombo.Bottom + Ui.S(12);
+		// Resolution and bit depth share a row so everything fits the smallest window.
+		int bitW = Ui.S(108);
+		mgBitToggle.Height = Ui.S(34);
+		Stack(mgCapBits, mgBitToggle, x + cw - bitW, y, bitW);
+		y = Stack(mgCapRes, mgResCombo, x, y, cw - bitW - Ui.S(10));
 		mgBleed.Location = new Point(x, y); mgBleed.Width = cw; y = mgBleed.Bottom + Ui.S(12);
 		mgCapPad.Location = new Point(x, y); y += Ui.S(20);
 		mgPadCombo.Location = new Point(x, y); mgPadCombo.Width = cw; y = mgPadCombo.Bottom + Ui.S(12);
 		mgExportTex.Location = new Point(x, y); mgExportTex.Size = new Size(cw, Ui.S(24)); y = mgExportTex.Bottom + Ui.S(6);
 		mgExportModel.Location = new Point(x, y); mgExportModel.Size = new Size(cw, Ui.S(24)); y = mgExportModel.Bottom + Ui.S(12);
-		mgCapBits.Location = new Point(x, y); y += Ui.S(20);
-		mgBitToggle.Location = new Point(x, y); mgBitToggle.Size = new Size(cw, Ui.S(34)); y = mgBitToggle.Bottom + Ui.S(14);
 		int botY = h - pad - Ui.S(42);
 		mgCombineBtn.Location = new Point(x, botY); mgCombineBtn.Size = new Size(cw, Ui.S(42));
 		mgProgress.Location = new Point(x, botY - Ui.S(12)); mgProgress.Size = new Size(cw, Ui.S(8));

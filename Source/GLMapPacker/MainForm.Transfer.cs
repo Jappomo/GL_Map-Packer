@@ -16,7 +16,12 @@ public partial class MainForm
 
 	private const string ModelFilter = "Models|*.obj;*.gltf;*.glb|All files|*.*";
 
-	private SegmentedToggle meshMode;
+	// The operation picker tops the left card of both layouts; the two show the same choice.
+	private static readonly string[] MeshOperations = { "Merge materials", "Transfer textures" };
+	private Label mgCapOp;
+	private ThemedComboBox mgOpCombo;
+	private Label tfCapOp;
+	private ThemedComboBox tfOpCombo;
 
 	private TitledCard tfSourceCard;
 	private FileDropBox tfSourceBox;
@@ -55,16 +60,18 @@ public partial class MainForm
 	private bool tfBusy;
 	private bool tfSyncing;
 
-	private bool TransferMode => meshMode != null && meshMode.SelectedIndex == 1;
-
 	private void BuildTransferPage()
 	{
-		meshMode = new SegmentedToggle { Options = new[] { "Merge", "Transfer" }, SelectedIndex = 0 };
-		meshMode.SelectedIndexChanged += delegate { ShowMeshMode(); };
+		mgCapOp = Caption("Operation");
+		mgOpCombo = MeshOperationCombo();
+		mgModelCard.Controls.Add(mgCapOp);
+		mgModelCard.Controls.Add(mgOpCombo);
+		tfCapOp = Caption("Operation");
+		tfOpCombo = MeshOperationCombo();
 
 		// ---- Source ----
-		tfSourceCard = Card("Source");
-		tfSourceBox = new FileDropBox { Caption = "Model", Prompt = "drop or click  (OBJ, glTF, GLB)", Filter = ModelFilter };
+		tfSourceCard = Card("Mesh");
+		tfSourceBox = new FileDropBox { Caption = "Source", Prompt = "drop or click  (OBJ, glTF, GLB)", Filter = ModelFilter };
 		tfSourceBox.FileChanged += delegate { LoadTransferSource(tfSourceBox.FilePath); };
 		tfSourceBox.MultipleDropped += DropOnSource;
 		tfSourceInfo = new Label { AutoSize = false, Font = Ui.Small, Text = "The model with the textures. A GLB brings its own." };
@@ -100,7 +107,7 @@ public partial class MainForm
 				DropOnSource(files);
 			}
 		};
-		tfSourceCard.Controls.AddRange(new Control[] { tfSourceBox, tfSourceInfo, tfCapMaterial, tfMaterialCombo, tfSlotHint });
+		tfSourceCard.Controls.AddRange(new Control[] { tfCapOp, tfOpCombo, tfSourceBox, tfSourceInfo, tfCapMaterial, tfMaterialCombo, tfSlotHint });
 
 		// ---- Destination ----
 		tfDestCard = Card("Destination");
@@ -147,30 +154,40 @@ public partial class MainForm
 		tfStatus = new Label { AutoSize = false, Font = Ui.Small, Text = "" };
 		tfPreviewCard.Controls.AddRange(new Control[] { tfMapCombo, tfPreview, tfStatus });
 
-		pageMerge.Controls.Add(meshMode);
 		pageMerge.Controls.Add(tfSourceCard);
 		pageMerge.Controls.Add(tfDestCard);
 		pageMerge.Controls.Add(tfPreviewCard);
-		ShowMeshMode();
+		SetMeshOperation(0);
 		ShowTransferSlots();
 	}
 
-	private void ShowMeshMode()
+	private ThemedComboBox MeshOperationCombo()
 	{
-		bool transfer = TransferMode;
+		ThemedComboBox combo = new ThemedComboBox();
+		combo.Items.AddRange(MeshOperations.Cast<object>().ToArray());
+		combo.SelectedIndex = 0;
+		combo.SelectedIndexChanged += delegate { SetMeshOperation(combo.SelectedIndex); };
+		return combo;
+	}
+
+	private void SetMeshOperation(int index)
+	{
+		// Setting the same index again raises no event, so the two pickers settle at once.
+		mgOpCombo.SelectedIndex = tfOpCombo.SelectedIndex = index;
+		bool transfer = index == 1;
 		mgModelCard.Visible = mgMatCard.Visible = mgPreviewCard.Visible = !transfer;
 		tfSourceCard.Visible = tfDestCard.Visible = tfPreviewCard.Visible = transfer;
 	}
 
-	private void LayoutTransferPage(int top, int leftW, int midW, int rightW, int gap, int h)
+	private void LayoutTransferPage(int leftW, int midW, int rightW, int gap, int h)
 	{
 		int pad = TitledCard.Pad;
-		tfSourceCard.Bounds = new Rectangle(0, top, leftW, h);
-		tfDestCard.Bounds = new Rectangle(leftW + gap, top, midW, h);
-		tfPreviewCard.Bounds = new Rectangle(leftW + gap + midW + gap, top, rightW, h);
+		tfSourceCard.Bounds = new Rectangle(0, 0, leftW, h);
+		tfDestCard.Bounds = new Rectangle(leftW + gap, 0, midW, h);
+		tfPreviewCard.Bounds = new Rectangle(leftW + gap + midW + gap, 0, rightW, h);
 
 		int cw = leftW - pad * 2;
-		int y = tfSourceCard.ContentTop;
+		int y = Stack(tfCapOp, tfOpCombo, pad, tfSourceCard.ContentTop, cw);
 		tfSourceBox.Bounds = new Rectangle(pad, y, cw, Ui.S(44));
 		tfSourceInfo.Bounds = new Rectangle(pad, tfSourceBox.Bottom + Ui.S(8), cw, Ui.S(32));
 		y = Stack(tfCapMaterial, tfMaterialCombo, pad, tfSourceInfo.Bottom + Ui.S(6), cw) - Ui.S(2);

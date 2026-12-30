@@ -5,7 +5,7 @@ Requires Windows 10 or 11 with .NET Framework 4.8. The installer updates 2.0 in 
 
 ## New
 
-- **Transfer textures between meshes**: the Merge tab is now **Mesh**, with **Merge** and **Transfer**. Load a textured model and one with different UVs or topology, press Transfer, check each map and export the textures and model. Normal maps are converted to the new UVs. Also `transfer` on the command line and in the MCP server.
+- **Transfer textures between meshes**: the Merge tab is now **Mesh**, with an **Operation** picker: Merge materials or Transfer textures. Load a textured model and one with different UVs or topology, press Transfer, check each map and export the textures and model. Normal maps are converted to the new UVs. Also `transfer` on the command line and in the MCP server.
 
 ## Changed
 
