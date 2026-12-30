@@ -14,7 +14,7 @@ Price: set it to **$0+** so it is free, and people can still choose to tip.
 
 ## Name
 
-GL Map Packer 2.0: free PBR texture toolbox
+GL Map Packer 2.0.5: free PBR texture toolbox
 
 ## Summary (one line)
 

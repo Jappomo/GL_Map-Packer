@@ -48,9 +48,9 @@ Also:
 
 ### Download
 
-**Installer:** **[⬇ GLMapPacker-2.0-Setup.exe](releases/GLMapPacker-2.0-Setup.exe?raw=true)** installs for your user (no admin rights), with Start menu and optional desktop shortcuts and an uninstaller.
+**Installer:** **[⬇ GLMapPacker-2.0.5-Setup.exe](releases/GLMapPacker-2.0.5-Setup.exe?raw=true)** installs for your user (no admin rights), with Start menu and optional desktop shortcuts and an uninstaller.
 
-**Portable:** **[⬇ GLMapPacker-2.0.zip](releases/GLMapPacker-2.0.zip?raw=true)** (under 1 MB) contains:
+**Portable:** **[⬇ GLMapPacker-2.0.5.zip](releases/GLMapPacker-2.0.5.zip?raw=true)** (under 1 MB) contains:
 
 - `GLMapPacker.exe`: the app
 - `Injector.py`: the Maya importer for the Injector tab

@@ -12,7 +12,7 @@ namespace GLMapPacker;
 
 public partial class MainForm : Form
 {
-	private const string AppVersion = "2.0";
+	private const string AppVersion = "2.0.5";
 
 	// Exposed for the command line (Cli.cs) and the Automation settings panel.
 	public static string VersionString => AppVersion;

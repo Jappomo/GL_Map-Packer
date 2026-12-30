@@ -122,7 +122,7 @@ async function handle(msg) {
     send({ jsonrpc: '2.0', id, result: {
       protocolVersion: '2024-11-05',
       capabilities: { tools: {} },
-      serverInfo: { name: 'gl-map-packer', version: '2.0' } } });
+      serverInfo: { name: 'gl-map-packer', version: '2.0.5' } } });
   } else if (method === 'ping') {
     send({ jsonrpc: '2.0', id, result: {} });
   } else if (method === 'tools/list') {

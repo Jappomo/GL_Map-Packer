@@ -5,7 +5,7 @@ Unicode true
 !include "WinMessages.nsh"
 
 !define NAME "GL Map Packer"
-!define VERSION "2.0"
+!define VERSION "2.0.5"
 !define UNINST "Software\Microsoft\Windows\CurrentVersion\Uninstall\GLMapPacker"
 
 Name "${NAME}"
@@ -17,10 +17,10 @@ SetCompressor /SOLID lzma
 ManifestDPIAware true
 BrandingText "${NAME} ${VERSION}"
 
-VIProductVersion "2.0.0.0"
+VIProductVersion "2.0.5.0"
 VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "${NAME} Setup"
-VIAddVersionKey "FileVersion" "2.0.0.0"
+VIAddVersionKey "FileVersion" "2.0.5.0"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "${NAME}"
 
