@@ -178,8 +178,11 @@ public partial class MainForm
 		// Setting the same index again raises no event, so the two pickers settle at once.
 		mgOpCombo.SelectedIndex = tfOpCombo.SelectedIndex = index;
 		bool transfer = index == 1;
-		mgModelCard.Visible = mgMatCard.Visible = mgPreviewCard.Visible = !transfer;
-		tfSourceCard.Visible = tfDestCard.Visible = tfPreviewCard.Visible = transfer;
+		Redraw.Once(pageMerge, delegate
+		{
+			mgModelCard.Visible = mgMatCard.Visible = mgPreviewCard.Visible = !transfer;
+			tfSourceCard.Visible = tfDestCard.Visible = tfPreviewCard.Visible = transfer;
+		});
 	}
 
 	private void LayoutTransferPage(int leftW, int midW, int rightW, int gap, int h)

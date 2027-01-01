@@ -181,7 +181,7 @@ public partial class MainForm
 
 	private Panel BeginSection()
 	{
-		Panel p = new Panel
+		Panel p = new Redraw.BufferedPanel
 		{
 			BackColor = Color.Transparent,
 			Visible = false
@@ -459,7 +459,7 @@ public partial class MainForm
 	{
 		BeginSection();
 		stNamingPage = new SegmentedToggle { Options = new[] { "Standard maps", "Custom maps" } };
-		stNamingPage.SelectedIndexChanged += delegate { LayoutSettingsPage(); };
+		stNamingPage.SelectedIndexChanged += delegate { Redraw.Once(stCard, LayoutSettingsPage); };
 		StRow(0, new[] { 1f, 1f }, stNamingPage, null);
 		int firstRow = stRows[stBuilding].Count;
 		stTexPrefix = StField("Texture prefix", delegate(string v)
@@ -922,12 +922,15 @@ public partial class MainForm
 
 	private void ShowSettingsSection(int index)
 	{
-		for (int i = 0; i < stSections.Count; i++)
+		Redraw.Once(stCard, delegate
 		{
-			stSections[i].Visible = i == index;
-		}
-		stCard.Invalidate();
-		LayoutSettingsPage();
+			for (int i = 0; i < stSections.Count; i++)
+			{
+				stSections[i].Visible = i == index;
+			}
+			stCard.Invalidate();
+			LayoutSettingsPage();
+		});
 	}
 
 	private void LayoutSettingsPage()
@@ -963,19 +966,21 @@ public partial class MainForm
 	{
 		int y = oy;
 		int gap = Ui.S(10);
+		// Shown only once they are in place.
+		List<Control> appearing = new List<Control>();
 		foreach (SettingsRow row in stRows[section])
 		{
 			if (row.Shown != null)
 			{
-				bool shown = row.Shown();
-				foreach (Control c in row.Cells.Where(c => c != null))
+				if (!row.Shown())
 				{
-					c.Visible = shown;
-				}
-				if (!shown)
-				{
+					foreach (Control c in row.Cells.Where(c => c != null))
+					{
+						c.Visible = false;
+					}
 					continue;
 				}
+				appearing.AddRange(row.Cells.Where(c => c != null));
 			}
 			y += row.GapBefore;
 			float total = row.Weights.Sum();
@@ -1022,6 +1027,10 @@ public partial class MainForm
 				x += widths[i] + gap;
 			}
 			y += rowH;
+		}
+		foreach (Control c in appearing)
+		{
+			c.Visible = true;
 		}
 		return y;
 	}
