@@ -331,7 +331,7 @@ public partial class MainForm
 		{
 			return;
 		}
-		int rh = Ui.S(36);
+		int rh = Ui.S(32);
 		// Leave room for the vertical scroll bar when the rows don't fit, or a horizontal one appears too.
 		bool scrolls = mgListPanel.Controls.Count * (rh + Ui.S(4)) > mgListPanel.Height;
 		int rw = mgListPanel.Width - Ui.S(4) - (scrolls ? SystemInformation.VerticalScrollBarWidth : 0);

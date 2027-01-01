@@ -18,6 +18,7 @@ Requires Windows 10 or 11 with .NET Framework 4.8. The installer updates 2.0 in 
 
 ## Changed
 
+- New logo and icon, with a simpler icon for small sizes. Source files are in `docs/brand`.
 - Settings are saved as changes only. Settings from earlier versions carry over.
 
 - glTF materials with a plain base color and no texture now carry that color into a transfer.

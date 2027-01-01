@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>Map Packer 2</title>
+<defs><clipPath id="pk"><rect x="-26" y="-48" width="110" height="52" rx="4"/></clipPath></defs>
+<g transform="translate(216 240) rotate(8) scale(1.42)"><rect x="-112" y="-134" width="224" height="268" rx="12" fill="#000" stroke="#fff" stroke-width="22" paint-order="stroke" stroke-linejoin="round"/><rect x="-97" y="-119" width="194" height="238" rx="3" fill="#fff"/><g><rect x="-84" y="-106" width="79" height="79" rx="4" fill="#E5484D"/><rect x="5" y="-106" width="79" height="79" rx="4" fill="#30B866"/><rect x="-84" y="-17" width="79" height="123" rx="4" fill="#3E73F0"/><rect x="5" y="-17" width="79" height="123" rx="4" fill="#000"/></g></g><g transform="translate(352 362) rotate(-5) skewX(-10)"><rect x="-106.0" y="-103.0" width="212" height="206" rx="20" fill="#000" stroke="#fff" stroke-width="26" paint-order="stroke"/><path transform="scale(2.34) translate(-24 -35)" fill="#fff" d="M0 6 L6 0 L42 0 L48 6 L48 37 L42 43 L16 43 L16 54 L48 54 L48 70 L0 70 L0 33 L6 27 L32 27 L32 16 L0 16 Z"/></g>
+</svg>

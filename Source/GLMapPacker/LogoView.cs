@@ -21,7 +21,7 @@ public class LogoView : Control, IThemeable
 	{
 		SetStyle(ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);
 		BackColor = Color.Transparent;
-		base.Height = Ui.S(84);
+		base.Height = Ui.S(104);
 	}
 
 	private static Bitmap Mask()
