@@ -15,6 +15,9 @@ GLMapPacker.exe help
 | `convert` | Normal/height/AO/luminance conversions. |
 | `merge` | Combine a model's materials into one texture set by UV. |
 | `transfer` | Copy textures from one mesh to another with different UVs or topology. |
+| `batch` | Run a saved Batch stack over a folder. |
+| `inject` | Write a material preset for Maya, Blender or a studio's own target. |
+| `studio` | Check the studio file and list what it provides. |
 | `validate` | Check a PBR set; optionally write auto-corrected maps. |
 | `pack` / `unpack` | Pack channels into one texture / split them out. |
 | `resize` / `upscale` / `tile` / `fill-alpha` | Size and alpha edits. |
@@ -33,9 +36,29 @@ GLMapPacker.exe transfer --source <file> --dest <file> --out <dir> [--albedo f] 
 ```
 Both models must be in the same place, size and pose (`--fit` handles different units or positions), and the destination needs UVs. A GLB source brings its own textures; the map options add or replace them, for every source material or only `--material`. `coverage_pct` in the result is how much of the destination found a source surface, and `warnings` says what to check.
 
+### batch
+```bat
+GLMapPacker.exe batch --stack <file.glbatch | studio stack name> --dir <folder> [--out <dir>] [--recurse] [--dry-run] [--allow-source-changes]
+```
+Runs a stack saved with **Save stack** in the Batch tab, with the same result as the tab. `--dry-run` lists every file it would write. A stack that moves or deletes its sources leaves them alone unless you pass `--allow-source-changes`. Existing outputs are replaced; `replaces` in the result says which.
+
+### inject
+```bat
+GLMapPacker.exe inject --target <Maya | Blender | studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--shader name] [--material name] [--pack-orm] [--run]
+```
+`--run` starts the target's import command after the export (studio targets only).
+
+### studio
+```bat
+GLMapPacker.exe studio [--config <file>]
+```
+Exit code 0 means the studio file has no mistakes. See [STUDIO.md](STUDIO.md).
+
+Every command takes `--config <studio file>`. It fails if that file can't be read, rather than running with other rules.
+
 ### merge
 ```bat
-GLMapPacker.exe merge --model <file> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--no-textures] [--no-model] [--bits 8|16]
+GLMapPacker.exe merge --model <file> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--name M_Name] [--no-textures] [--no-model] [--bits 8|16]
 ```
 
 ### validate

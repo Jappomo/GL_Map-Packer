@@ -427,7 +427,7 @@ public partial class MainForm
 			atEntries.RemoveRange(before, fresh.Count);
 			atEntries.AddRange(fresh);
 		}
-		atBitToggle.SelectedIndex = at16Bit.Count > 0 ? 1 : 0;
+		atBitToggle.SelectedIndex = Studio.IsLocked("textures.png16") ? atBitToggle.SelectedIndex : at16Bit.Count > 0 ? 1 : 0;
 		RelayoutAtlas();
 		int added = atEntries.Count - before;
 		if (failed.Count > 0)

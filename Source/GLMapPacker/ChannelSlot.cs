@@ -34,10 +34,45 @@ public class ChannelSlot : TitledCard
 		3 => ImageCore.ChannelPick.A, 
 		4 => ImageCore.ChannelPick.White, 
 		5 => ImageCore.ChannelPick.Black, 
+		6 => ImageCore.ChannelPick.InvertedR, 
 		_ => ImageCore.ChannelPick.R, 
 	};
 
 	public event EventHandler Changed;
+
+	// Several files dropped at once.
+	public event Action<string[]> MultipleDropped;
+
+	// What the packing preset puts here ("AO"), shown after the channel name.
+	public string Role
+	{
+		set
+		{
+			nameLabel.Text = string.IsNullOrEmpty(value) ? ChannelName : ChannelName + "  ·  " + value;
+		}
+	}
+
+	public bool PickEnabled
+	{
+		set
+		{
+			pick.Enabled = value;
+		}
+	}
+
+	public void SetPick(ImageCore.ChannelPick p)
+	{
+		pick.SelectedIndex = p switch
+		{
+			ImageCore.ChannelPick.G => 1,
+			ImageCore.ChannelPick.B => 2,
+			ImageCore.ChannelPick.A => 3,
+			ImageCore.ChannelPick.White => 4,
+			ImageCore.ChannelPick.Black => 5,
+			ImageCore.ChannelPick.InvertedR => 6,
+			_ => 0,
+		};
+	}
 
 	public ChannelSlot(string channelName, Color dotColor)
 	{
@@ -91,8 +126,9 @@ public class ChannelSlot : TitledCard
 			AcceptsFiles = true
 		};
 		preview.FileDropped += LoadFile;
+		preview.FilesDropped += files => MultipleDropped?.Invoke(files);
 		pick = new ThemedComboBox();
-		pick.Items.AddRange(new object[6] { "Use red", "Use green", "Use blue", "Use alpha", "Constant white", "Constant black" });
+		pick.Items.AddRange(new object[7] { "Use red", "Use green", "Use blue", "Use alpha", "Constant white", "Constant black", "Use red, inverted" });
 		pick.SelectedIndex = 0;
 		pick.SelectedIndexChanged += delegate
 		{
@@ -196,7 +232,11 @@ public class ChannelSlot : TitledCard
 	private void OnDragDrop(object sender, DragEventArgs e)
 	{
 		string[] array = (string[])e.Data.GetData(DataFormats.FileDrop);
-		if (array != null && array.Length > 0)
+		if (array != null && array.Length > 1)
+		{
+			MultipleDropped?.Invoke(array);
+		}
+		else if (array != null && array.Length > 0)
 		{
 			LoadFile(array[0]);
 		}

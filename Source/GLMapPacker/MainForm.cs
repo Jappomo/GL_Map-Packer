@@ -183,7 +183,8 @@ public partial class MainForm : Form
 			ApplyTheme();
 		};
 		ApplyTheme();
-		ShowPage(0);
+		ShowPage(tabs.FirstVisible);
+		ReportStudio();
 	}
 
 	protected override void OnHandleCreated(EventArgs e)
@@ -236,7 +237,7 @@ public partial class MainForm : Form
 		new ToolTip().SetToolTip(helpButton, "Tutorial");
 		tabs = new TabStrip();
 		tabs.PillWidth = Ui.S(80);
-		tabs.Tabs = new string[10] { "Pack", "Unpack", "Convert", "Atlas", "Mesh", "Validator", "Utility", "Renamer", "Batch", "Injector" };
+		tabs.Tabs = Studio.Tabs;
 		// Injector always stays last, set apart by a small dotted separator.
 		tabs.SeparatorBefore = tabs.Tabs.Length - 1;
 		tabs.Width = tabs.PreferredWidth;
@@ -293,6 +294,7 @@ public partial class MainForm : Form
 		BuildRenamerPage();
 		BuildInjectorPage();
 		BuildSettingsPage();
+		ApplyStudio();
 		pageHost.Controls.Add(pagePack);
 		pageHost.Controls.Add(pageUnpack);
 		pageHost.Controls.Add(pageConvert);
@@ -394,6 +396,7 @@ public partial class MainForm : Form
 				packResult.Image = null;
 				packSaveBtn.Enabled = false;
 			};
+			channelSlot.MultipleDropped += DropPackFiles;
 			pagePack.Controls.Add(channelSlot);
 		}
 		packResult = new PreviewBox
@@ -405,8 +408,7 @@ public partial class MainForm : Form
 		packCard = Card("Output");
 		capPreset = Caption("Preset");
 		presetCombo = new ThemedComboBox();
-		presetCombo.Items.AddRange(new object[4] { "Custom", "Unreal ORM (R=AO, G=Rough, B=Metal)", "Unity HDRP mask (R=Metal, G=AO, B=Detail, A=Smooth)", "glTF metallic-roughness (G=Rough, B=Metal)" });
-		presetCombo.SelectedIndex = 0;
+		FillPresetCombo();
 		capFormat = Caption("Format");
 		formatCombo = new ThemedComboBox();
 		formatCombo.Items.AddRange(OutputFormats);
@@ -531,7 +533,7 @@ public partial class MainForm : Form
 		using SaveFileDialog saveFileDialog = new SaveFileDialog();
 		saveFileDialog.OverwritePrompt = Settings.ConfirmOverwrite;
 		saveFileDialog.Filter = FilterFor(outputFormat);
-		saveFileDialog.FileName = "packed" + ImageCore.ExtensionFor(outputFormat);
+		saveFileDialog.FileName = PackedName() + ImageCore.ExtensionFor(outputFormat);
 		if (saveFileDialog.ShowDialog() == DialogResult.OK)
 		{
 			try
@@ -962,7 +964,20 @@ public partial class MainForm : Form
 
 	private Label injectorDropHint;
 
-	private bool IsBlender => softwareCombo != null && softwareCombo.SelectedIndex == 1;
+	private List<InjectorTarget> injectorTargets;
+
+	private InjectorTarget Target => injectorTargets[Math.Max(0, softwareCombo.SelectedIndex)];
+
+	private bool IsBlender => softwareCombo != null && Target.Kind == InjectorTarget.TargetKind.Blender;
+
+	private void SelectTarget(InjectorTarget.TargetKind kind)
+	{
+		int i = injectorTargets.FindIndex(t => t.Kind == kind);
+		if (i >= 0)
+		{
+			softwareCombo.SelectedIndex = i;
+		}
+	}
 
 	private void BuildInjectorPage()
 	{
@@ -1012,7 +1027,8 @@ public partial class MainForm : Form
 		};
 		capSoftware = Caption("Software");
 		softwareCombo = new ThemedComboBox();
-		softwareCombo.Items.AddRange(new object[2] { "Maya", "Blender" });
+		injectorTargets = InjectorTarget.All();
+		softwareCombo.Items.AddRange(injectorTargets.Select(t => (object)t.Name).ToArray());
 		softwareCombo.SelectedIndex = 0;
 		softwareCombo.SelectedIndexChanged += delegate
 		{
@@ -1020,8 +1036,6 @@ public partial class MainForm : Form
 		};
 		capShader = Caption("Shader type");
 		shaderCombo = new ThemedComboBox();
-		shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
-		shaderCombo.SelectedIndex = 0;
 		ormChk = new ThemedCheckBox
 		{
 			Text = "Import as ORM (pack AO, Rough, Metal)",
@@ -1061,7 +1075,9 @@ public partial class MainForm : Form
 			Text = InjectorHint(),
 			Font = Ui.Small
 		};
-		softwareCombo.SelectedIndex = Settings.BlenderDefault ? 1 : 0;
+		int start = injectorTargets.FindIndex(t => t.IsDefault);
+		softwareCombo.SelectedIndex = start >= 0 ? start : Math.Max(0, injectorTargets.FindIndex(t => t.Kind == (Settings.BlenderDefault ? InjectorTarget.TargetKind.Blender : InjectorTarget.TargetKind.Maya)));
+		OnSoftwareChanged();
 		injectorMaterialCard.Controls.Add(capSoftware);
 		injectorMaterialCard.Controls.Add(softwareCombo);
 		injectorMaterialCard.Controls.Add(capShader);
@@ -1241,6 +1257,12 @@ public partial class MainForm : Form
 
 	private string InjectorHint()
 	{
+		InjectorTarget target = Target;
+		if (target.Kind == InjectorTarget.TargetKind.Custom)
+		{
+			string path = MaterialPreset.ForwardSlashes(target.OutputPath(materialNameField?.Value ?? "material"));
+			return "Writes " + path + " for " + target.Name + (target.HasCommand ? ", then runs its import command." : ".") + (slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : "");
+		}
 		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
 		string text = (IsBlender ? "the Blender add-on (Injector_Blender.py)" : "the Maya importer (Injector.py)");
 		string orm = slotRows != null && OrmLoaded ? " Sends the loaded ORM map." : ormChk != null && ormChk.Checked ? " AO, Roughness and Metallic are packed into " + Settings.TexturePrefix + "<name>" + Settings.Primary(Settings.MapKind.ORM) + ".png next to the roughness map." : "";
@@ -1249,15 +1271,9 @@ public partial class MainForm : Form
 
 	private void OnSoftwareChanged()
 	{
+		shaderCombo.SelectedIndex = -1;
 		shaderCombo.Items.Clear();
-		if (IsBlender)
-		{
-			shaderCombo.Items.Add("Principled BSDF");
-		}
-		else
-		{
-			shaderCombo.Items.AddRange(new object[2] { "OpenPBR", "USD" });
-		}
+		shaderCombo.Items.AddRange(Target.Shaders.Select(x => (object)x.Key).ToArray());
 		shaderCombo.SelectedIndex = 0;
 		shaderCombo.Enabled = shaderCombo.Items.Count > 1;
 		UpdateOrmState();
@@ -1272,8 +1288,8 @@ public partial class MainForm : Form
 			Notifier.Warning("Assign at least one texture map first.");
 			return;
 		}
-		MaterialPreset.Software software = (IsBlender ? MaterialPreset.Software.Blender : MaterialPreset.Software.Maya);
-		string shaderType = (IsBlender ? MaterialPreset.ShaderPrincipled : ((shaderCombo.SelectedIndex != 1) ? MaterialPreset.ShaderOpenPBR : MaterialPreset.ShaderUSD));
+		InjectorTarget target = Target;
+		string shaderType = target.Shaders[Math.Max(0, shaderCombo.SelectedIndex)].Value;
 		string text = MaterialPreset.DeriveMaterialName(dictionary);
 		string message = text + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm");
 		string ormPath = null;
@@ -1315,19 +1331,60 @@ public partial class MainForm : Form
 				Notifier.Info("No AO, Roughness or Metallic map to pack; exported without ORM.");
 			}
 		}
-		string json = MaterialPreset.BuildJson(message, text, shaderType, dictionary, software, ormPath);
 		try
 		{
-			string path = MaterialPreset.WriteAtomic(json, software);
+			string path = target.Write(message, text, shaderType, dictionary, ormPath);
 			injectorStatus.ForeColor = Theme.Current.TextMuted;
 			injectorStatus.Text = "Wrote " + MaterialPreset.ForwardSlashes(path) + (ormPath == null ? "" : " and " + Path.GetFileName(ormPath));
-			Notifier.Success("Exported the " + text + " preset for " + (IsBlender ? "Blender." : "Maya."));
+			Notifier.Success("Exported the " + text + " preset for " + target.Name + ".");
+			if (target.HasCommand)
+			{
+				await RunInjectorCommand(target, text, path);
+			}
 		}
 		catch (Exception ex)
 		{
 			injectorStatus.ForeColor = Theme.Current.Danger;
 			injectorStatus.Text = "Export failed: " + ex.Message;
 			Notifier.Error("Couldn't write the preset: " + ex.Message);
+		}
+	}
+
+	// Runs a studio target's import command. A command comes from a shared file, so each PC confirms it once.
+	private async Task RunInjectorCommand(InjectorTarget target, string material, string preset)
+	{
+		if (!target.IsTrusted)
+		{
+			string ask = target.Name + " runs this command after each export:\n\n" + target.CommandText + "\n\nIt comes from " + Studio.SourcePath + ".\n\nAllow it on this PC? You are asked again if the command or its script changes.";
+			if (MessageBox.Show(this, ask, "Run import command", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+			{
+				Notifier.Info("Exported the preset. The import command was not run.");
+				return;
+			}
+			target.Trust();
+		}
+		injectBtn.Enabled = false;
+		try
+		{
+			string output = "";
+			int code = await Task.Run(() => target.RunCommand(material, preset, out output));
+			string last = output.Split('\n').LastOrDefault()?.Trim() ?? "";
+			if (code == 0)
+			{
+				Notifier.Success(last.Length > 0 ? target.Name + ": " + last : target.Name + " imported " + material + ".");
+			}
+			else
+			{
+				Notifier.Error(target.Name + "'s import command failed (code " + code + ")" + (last.Length > 0 ? ": " + last : "."));
+			}
+		}
+		catch (Exception ex)
+		{
+			Notifier.Error("Couldn't run " + target.Name + "'s import command: " + ex.Message);
+		}
+		finally
+		{
+			injectBtn.Enabled = true;
 		}
 	}
 

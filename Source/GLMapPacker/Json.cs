@@ -9,12 +9,34 @@ namespace GLMapPacker;
 // Values are: Dictionary<string, object>, List<object>, string, double, bool, or null.
 public static class Json
 {
+	// Throws a FormatException naming the line when the text isn't valid JSON (studio files are typed by hand).
 	public static object Parse(string s)
 	{
 		int i = 0;
+		if (s.Length > 0 && s[0] == '\uFEFF')
+		{
+			i++;
+		}
 		object v = ParseValue(s, ref i);
+		Skip(s, ref i);
+		if (i < s.Length)
+		{
+			throw Bad(s, i, "there is extra text after the end");
+		}
 		return v;
 	}
+
+	private static FormatException Bad(string s, int i, string what)
+	{
+		int line = 1;
+		for (int k = 0; k < Math.Min(i, s.Length); k++)
+		{
+			if (s[k] == '\n') line++;
+		}
+		return new FormatException("line " + line + ": " + what + ".");
+	}
+
+	private static char At(string s, int i) => i < s.Length ? s[i] : '\0';
 
 	private static void Skip(string s, ref int i)
 	{
@@ -27,8 +49,7 @@ public static class Json
 	private static object ParseValue(string s, ref int i)
 	{
 		Skip(s, ref i);
-		char c = s[i];
-		switch (c)
+		switch (At(s, i))
 		{
 		case '{':
 			return ParseObject(s, ref i);
@@ -37,14 +58,27 @@ public static class Json
 		case '"':
 			return ParseString(s, ref i);
 		case 't':
-			i += 4; return true;
+			Word(s, ref i, "true"); return true;
 		case 'f':
-			i += 5; return false;
+			Word(s, ref i, "false"); return false;
 		case 'n':
-			i += 4; return null;
+			Word(s, ref i, "null"); return null;
 		default:
+			if ("-0123456789".IndexOf(At(s, i)) < 0)
+			{
+				throw Bad(s, i, "a value is missing or isn't in quotes");
+			}
 			return ParseNumber(s, ref i);
 		}
+	}
+
+	private static void Word(string s, ref int i, string word)
+	{
+		if (string.CompareOrdinal(s, i, word, 0, word.Length) != 0)
+		{
+			throw Bad(s, i, "a value isn't in quotes");
+		}
+		i += word.Length;
 	}
 
 	private static Dictionary<string, object> ParseObject(string s, ref int i)
@@ -52,20 +86,31 @@ public static class Json
 		Dictionary<string, object> o = new Dictionary<string, object>();
 		i++; // {
 		Skip(s, ref i);
-		if (s[i] == '}') { i++; return o; }
+		if (At(s, i) == '}') { i++; return o; }
 		while (true)
 		{
 			Skip(s, ref i);
+			if (At(s, i) != '"')
+			{
+				throw Bad(s, i, At(s, i) == '}' ? "there is a comma after the last entry" : "a name in quotes is expected");
+			}
 			string key = ParseString(s, ref i);
 			Skip(s, ref i);
-			i++; // :
+			if (At(s, i) != ':')
+			{
+				throw Bad(s, i, "a : is missing after \"" + key + "\"");
+			}
+			i++;
 			o[key] = ParseValue(s, ref i);
 			Skip(s, ref i);
-			if (s[i] == ',') { i++; continue; }
-			i++; // }
-			break;
+			if (At(s, i) == ',') { i++; continue; }
+			if (At(s, i) != '}')
+			{
+				throw Bad(s, i, "a comma or } is missing after \"" + key + "\"");
+			}
+			i++;
+			return o;
 		}
-		return o;
 	}
 
 	private static List<object> ParseArray(string s, ref int i)
@@ -73,51 +118,70 @@ public static class Json
 		List<object> a = new List<object>();
 		i++; // [
 		Skip(s, ref i);
-		if (s[i] == ']') { i++; return a; }
+		if (At(s, i) == ']') { i++; return a; }
 		while (true)
 		{
+			Skip(s, ref i);
+			if (At(s, i) == ']')
+			{
+				throw Bad(s, i, "there is a comma after the last item");
+			}
 			a.Add(ParseValue(s, ref i));
 			Skip(s, ref i);
-			if (s[i] == ',') { i++; continue; }
-			i++; // ]
-			break;
+			if (At(s, i) == ',') { i++; continue; }
+			if (At(s, i) != ']')
+			{
+				throw Bad(s, i, "a comma or ] is missing in a list");
+			}
+			i++;
+			return a;
 		}
-		return a;
 	}
 
 	private static string ParseString(string s, ref int i)
 	{
 		StringBuilder sb = new StringBuilder();
+		int start = i;
 		i++; // opening quote
-		while (s[i] != '"')
+		while (true)
 		{
-			char c = s[i++];
-			if (c == '\\')
+			if (i >= s.Length)
 			{
-				char e = s[i++];
-				switch (e)
-				{
-				case '"': sb.Append('"'); break;
-				case '\\': sb.Append('\\'); break;
-				case '/': sb.Append('/'); break;
-				case 'b': sb.Append('\b'); break;
-				case 'f': sb.Append('\f'); break;
-				case 'n': sb.Append('\n'); break;
-				case 'r': sb.Append('\r'); break;
-				case 't': sb.Append('\t'); break;
-				case 'u':
-					sb.Append((char)int.Parse(s.Substring(i, 4), NumberStyles.HexNumber));
-					i += 4;
-					break;
-				}
+				throw Bad(s, start, "a closing quote is missing");
 			}
-			else
+			char c = s[i++];
+			if (c == '"')
+			{
+				return sb.ToString();
+			}
+			if (c != '\\')
 			{
 				sb.Append(c);
+				continue;
+			}
+			char e = At(s, i++);
+			switch (e)
+			{
+			case '"': sb.Append('"'); break;
+			case '\\': sb.Append('\\'); break;
+			case '/': sb.Append('/'); break;
+			case 'b': sb.Append('\b'); break;
+			case 'f': sb.Append('\f'); break;
+			case 'n': sb.Append('\n'); break;
+			case 'r': sb.Append('\r'); break;
+			case 't': sb.Append('\t'); break;
+			case 'u':
+				if (i + 4 > s.Length || !int.TryParse(s.Substring(i, 4), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int code))
+				{
+					throw Bad(s, i, "\\u needs four hex digits");
+				}
+				sb.Append((char)code);
+				i += 4;
+				break;
+			default:
+				throw Bad(s, i - 1, "a single \\ isn't allowed; write paths with / or \\\\");
 			}
 		}
-		i++; // closing quote
-		return sb.ToString();
 	}
 
 	private static object ParseNumber(string s, ref int i)
@@ -155,14 +219,20 @@ public static class Json
 
 	// ---- writer ----
 
-	public static string Write(object v)
+	public static string Write(object v, bool indented = false)
 	{
 		StringBuilder sb = new StringBuilder();
-		WriteValue(sb, v);
-		return sb.ToString();
+		WriteValue(sb, v, indented ? 0 : -1);
+		return indented ? sb.Append('\n').ToString() : sb.ToString();
 	}
 
-	private static void WriteValue(StringBuilder sb, object v)
+	private static void Break(StringBuilder sb, int depth)
+	{
+		if (depth >= 0) sb.Append('\n').Append(' ', depth * 2);
+	}
+
+	// depth: nesting level when indenting, -1 for compact text.
+	private static void WriteValue(StringBuilder sb, object v, int depth)
 	{
 		switch (v)
 		{
@@ -194,10 +264,12 @@ public static class Json
 			{
 				if (!first) sb.Append(',');
 				first = false;
+				Break(sb, depth < 0 ? -1 : depth + 1);
 				WriteString(sb, kv.Key);
-				sb.Append(':');
-				WriteValue(sb, kv.Value);
+				sb.Append(depth < 0 ? ":" : ": ");
+				WriteValue(sb, kv.Value, depth < 0 ? -1 : depth + 1);
 			}
+			if (!first) Break(sb, depth);
 			sb.Append('}');
 			break;
 		case System.Collections.IEnumerable e:
@@ -207,8 +279,10 @@ public static class Json
 			{
 				if (!f2) sb.Append(',');
 				f2 = false;
-				WriteValue(sb, item);
+				Break(sb, depth < 0 ? -1 : depth + 1);
+				WriteValue(sb, item, depth < 0 ? -1 : depth + 1);
 			}
+			if (!f2) Break(sb, depth);
 			sb.Append(']');
 			break;
 		default:

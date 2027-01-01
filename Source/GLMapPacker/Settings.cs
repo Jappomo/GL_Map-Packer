@@ -91,6 +91,9 @@ public static class Settings
 
 	public static string BlenderFolder = "";
 
+	// Path of the studio file (Settings > Studio); empty looks next to the exe.
+	public static string StudioFile = "";
+
 	public static string DefaultMayaFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "maya", "scripts");
 
 	// The add-ons folder of the newest Blender found in %APPDATA%, else Documents\Blender\addons.
@@ -205,7 +208,7 @@ public static class Settings
 		ConvertResolution = 0;
 		TexturePrefix = "T_";
 		MaterialPrefix = "M_";
-		ResetSuffixes();
+		ResetSuffixValues();
 		RawFolder = "RAW";
 		DeletePermanently = false;
 		ConfirmOverwrite = true;
@@ -217,9 +220,25 @@ public static class Settings
 		InjectorOrm = false;
 		MayaFolder = "";
 		BlenderFolder = "";
+		StudioFile = "";
+	}
+
+	// Back to the studio's values, or the built-in ones without a studio file.
+	public static void ResetToBaseline()
+	{
+		string studio = StudioFile;
+		ResetAll();
+		Apply(Studio.SettingValues);
+		StudioFile = studio;
 	}
 
 	public static void ResetSuffixes()
+	{
+		ResetSuffixValues();
+		Apply(Studio.SettingValues.Where(kv => kv.Key.StartsWith("naming.suffix.")).ToDictionary(kv => kv.Key, kv => kv.Value));
+	}
+
+	private static void ResetSuffixValues()
 	{
 		Suffixes.Clear();
 		foreach (KeyValuePair<MapKind, string> p in DefaultSuffixes())
@@ -230,21 +249,59 @@ public static class Settings
 
 	// ---------------------------------------------------------------- persistence
 
-	public static void Load()
+	public const string StudioFileKey = "studio.file";
+
+	// Marks a file that only holds what the user changed. Older files list every setting.
+	private const string FormatKey = "format";
+
+	// The studio's values over the built-in ones: what a setting is until the user changes it.
+	private static Dictionary<string, string> baseline = new Dictionary<string, string>();
+
+	// The user's file as read, so choices hidden behind a lock come back if the lock goes.
+	private static Dictionary<string, string> userValues = new Dictionary<string, string>();
+
+	// Built-in values, then the studio file, then the user's own changes, except where the studio locks them.
+	public static void Load(string studioPath = null)
 	{
-		Dictionary<string, string> d;
+		ResetAll();
+		Dictionary<string, string> builtIn = TextValues();
+		userValues = new Dictionary<string, string>();
 		try
 		{
-			if (!File.Exists(FilePath))
+			if (File.Exists(FilePath))
 			{
-				return;
+				userValues = ParseFlatJson(File.ReadAllText(FilePath, Encoding.UTF8));
 			}
-			d = ParseFlatJson(File.ReadAllText(FilePath, Encoding.UTF8));
 		}
 		catch (Exception)
 		{
-			return;
 		}
+		if (!userValues.ContainsKey(FormatKey))
+		{
+			foreach (string k in userValues.Keys.Where(k => builtIn.TryGetValue(k, out string v) && v == userValues[k]).ToArray())
+			{
+				userValues.Remove(k);
+			}
+		}
+		StudioFile = Str(userValues, StudioFileKey, "");
+		Studio.Load(studioPath, StudioFile);
+		Apply(Studio.SettingValues);
+		baseline = TextValues();
+		Apply(userValues.Where(kv => !Studio.IsLocked(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value));
+	}
+
+	// True when the text is a value this setting can hold.
+	internal static bool Accepts(string key, string text)
+	{
+		Dictionary<string, string> before = TextValues();
+		Apply(new Dictionary<string, string> { [key] = text });
+		bool ok = TextValues()[key] == text;
+		Apply(before);
+		return ok;
+	}
+
+	private static void Apply(Dictionary<string, string> d)
+	{
 		Mode = EnumOf(d, "theme.mode", Mode);
 		LightTheme = Str(d, "theme.light", LightTheme);
 		DarkTheme = Str(d, "theme.dark", DarkTheme);
@@ -281,7 +338,8 @@ public static class Settings
 		BlenderFolder = Str(d, "injector.blenderFolder", BlenderFolder);
 	}
 
-	public static void Save()
+	// Every setting under its name in the file.
+	public static List<KeyValuePair<string, object>> Values()
 	{
 		List<KeyValuePair<string, object>> v = new List<KeyValuePair<string, object>>
 		{
@@ -312,13 +370,40 @@ public static class Settings
 		v.Add(P("injector.orm", InjectorOrm));
 		v.Add(P("injector.mayaFolder", MayaFolder));
 		v.Add(P("injector.blenderFolder", BlenderFolder));
-		StringBuilder sb = new StringBuilder("{\n");
-		for (int i = 0; i < v.Count; i++)
+		v.Add(P(StudioFileKey, StudioFile));
+		return v;
+	}
+
+	internal static Dictionary<string, string> TextValues()
+	{
+		return Values().ToDictionary(kv => kv.Key, kv => Text(kv.Value));
+	}
+
+	private static string Text(object v)
+	{
+		return v is bool b ? (b ? "true" : "false") : v is int n ? n.ToString(CultureInfo.InvariantCulture) : (string)v ?? "";
+	}
+
+	// Saves only what differs from the baseline, so a later change in the studio file reaches everyone.
+	public static void Save()
+	{
+		List<string> lines = new List<string> { "  " + Quote(FormatKey) + ": 2" };
+		foreach (KeyValuePair<string, object> kv in Values())
 		{
-			object val = v[i].Value;
-			string text = val is bool b ? (b ? "true" : "false") : (val is int n ? n.ToString(CultureInfo.InvariantCulture) : Quote((string)val ?? ""));
-			sb.Append("  ").Append(Quote(v[i].Key)).Append(": ").Append(text).Append(i < v.Count - 1 ? ",\n" : "\n");
+			string text = Text(kv.Value);
+			if (Studio.IsLocked(kv.Key))
+			{
+				if (userValues.TryGetValue(kv.Key, out string own) && own != null)
+				{
+					lines.Add("  " + Quote(kv.Key) + ": " + (kv.Value is string ? Quote(own) : own));
+				}
+			}
+			else if (!baseline.TryGetValue(kv.Key, out string usual) || usual != text)
+			{
+				lines.Add("  " + Quote(kv.Key) + ": " + (kv.Value is string ? Quote(text) : text));
+			}
 		}
+		StringBuilder sb = new StringBuilder("{\n").Append(string.Join(",\n", lines)).Append('\n');
 		sb.Append("}\n");
 		try
 		{

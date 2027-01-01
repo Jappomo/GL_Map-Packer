@@ -49,6 +49,16 @@ public class LabeledField : Panel, IThemeable
 		}
 	}
 
+	// Set by the studio file: readable, not editable.
+	public bool Locked
+	{
+		set
+		{
+			input.Box.ReadOnly = value;
+			input.Box.TabStop = !value;
+		}
+	}
+
 	public event EventHandler ValueChanged;
 
 	public LabeledField(string labelText)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
@@ -15,7 +16,9 @@ public static class ImageCore
 		B = 0,
 		A = 3,
 		White = -1,
-		Black = -2
+		Black = -2,
+		// Red turned over: roughness read as smoothness.
+		InvertedR = -3
 	}
 
 	public enum OutputFormat
@@ -158,11 +161,31 @@ public static class ImageCore
 		}
 		int width = bitmap.Width;
 		int height = bitmap.Height;
+		// Maps of different sizes are all brought to the largest.
+		foreach (Bitmap b in new[] { srcR, srcG, srcB, srcA })
+		{
+			if (b != null && (long)b.Width * b.Height > (long)width * height)
+			{
+				width = b.Width;
+				height = b.Height;
+			}
+		}
+		List<Bitmap> scaled = new List<Bitmap>();
+		Bitmap Fit(Bitmap b)
+		{
+			if (b == null || (b.Width == width && b.Height == height))
+			{
+				return b;
+			}
+			Bitmap big = FloatImage.FromBitmap(b).Resize(width, height).ToBitmap();
+			scaled.Add(big);
+			return big;
+		}
 		Bitmap bitmap2 = new Bitmap(width, height, PixelFormat.Format32bppArgb);
-		Src s = Src.Open(srcR);
-		Src s2 = Src.Open(srcG);
-		Src s3 = Src.Open(srcB);
-		Src s4 = Src.Open(srcA);
+		Src s = Src.Open(Fit(srcR));
+		Src s2 = Src.Open(Fit(srcG));
+		Src s3 = Src.Open(Fit(srcB));
+		Src s4 = Src.Open(Fit(srcA));
 		BitmapData bitmapData = bitmap2.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
 		try
 		{
@@ -194,6 +217,7 @@ public static class ImageCore
 			s2.Close();
 			s3.Close();
 			s4.Close();
+			scaled.ForEach(b => b.Dispose());
 		}
 		progress?.Report(100);
 		return bitmap2;
@@ -205,6 +229,7 @@ public static class ImageCore
 		{
 			ChannelPick.White => byte.MaxValue, 
 			ChannelPick.Black => 0, 
+			ChannelPick.InvertedR => s.buf != null ? (byte)(byte.MaxValue - s.Sample(x, y, (int)ChannelPick.R, missingFallback)) : missingFallback, 
 			_ => s.Sample(x, y, (int)pick, missingFallback), 
 		};
 	}

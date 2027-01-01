@@ -1,0 +1,30 @@
+# GL Map Packer batch stack
+[Pack]
+SuffixR=_AO, _AmbientOcclusion, _Occlusion, _Occ
+SuffixG=_Roughness, _Rough, _Rgh
+SuffixB=_Metallic, _Metalness, _Metal, _Mtl
+SuffixA=_Height, _Displacement, _Disp, _Bump
+PickR=Red
+PickG=Red
+PickB=Red
+PickA=Red
+MissingR=White
+MissingG=White
+MissingB=Black
+MissingA=Black
+OutputSuffix=_ARMH
+Enabled=True
+[Resize]
+Filter=
+Mode=LongestSide
+Percent=50
+LongestSide=2048
+OnlyShrink=True
+Enabled=True
+[Export]
+Format=Png
+Depth=Eight
+Place=Subfolder
+SubfolderName=Export
+FolderPath=
+Sources=Keep

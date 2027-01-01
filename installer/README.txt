@@ -28,6 +28,12 @@ Convert > Base Color -> Normal estimates a normal map from the image detail,
 fully offline. No model download, no extra files. It works best on surface
 textures (brick, stone, wood, fabric).
 
+Studio setup
+------------
+To share one setup with a team (naming, presets, locked options, your own
+Injector targets), open Settings > Studio. The studio-example folder holds a
+complete example and the guide (STUDIO.md).
+
 Command line and AI agents
 --------------------------
 The same GLMapPacker.exe runs headless when you pass a command, so scripts and

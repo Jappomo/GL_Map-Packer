@@ -17,7 +17,7 @@
 
 | Tab | What it does |
 |---|---|
-| **Pack** | Combine up to four grayscale maps into the R, G, B and A channels of one texture (ORM, mask maps and so on). |
+| **Pack** | Combine up to four grayscale maps into the R, G, B and A channels of one texture. Presets for Unreal ORM, Unity HDRP mask and glTF label each channel and sort dropped files by suffix. |
 | **Unpack** | Split a packed texture back into four grayscale channel images. |
 | **Convert** | Normal → Height (tileable, UV-island or mesh-aware with an OBJ, so heights meet across UV seams), Height → Normal (Sobel), Height → Ambient Occlusion (HBAO), Base Color → Luminance (Rec. 709/601/2020, average or CIE L\*), Base Color → Normal (estimated from the image detail, offline), and Normal → Ambient Occlusion, with a live preview and 16-bit PNG output. |
 | **Atlas** | Drop texture sets (Albedo, Normal, ORM or separate R/AO/M, Emissive…) into a layer stack, give each a size and drag to order them; they pack from the top-left corner into one atlas per map type, with a UV layout file. |
@@ -60,6 +60,10 @@ Also:
 For the portable version, unzip it anywhere and double-click `GLMapPacker.exe`. Everything runs offline (Base Color → Normal estimates relief from the image detail, no AI model or download). If Windows SmartScreen warns about an unknown publisher, choose **More info → Run anyway**: the files aren't code-signed.
 
 New to the tool? The **[tutorial](docs/TUTORIAL.md)** walks through every tab with screenshots.
+
+## Studio setup
+
+One shared file gives a whole team the same naming, packing presets, Validator ranges, Batch stacks and Injector targets, with options locked or hidden for artists. Your own tools can be Injector targets, with a script that runs after each export. See [`docs/STUDIO.md`](docs/STUDIO.md).
 
 ## Command line and AI agents
 

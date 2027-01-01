@@ -16,13 +16,13 @@ public static class Cli
 
 	public static readonly string[] Commands =
 	{
-		"version", "convert", "merge", "transfer", "validate", "pack", "unpack",
+		"version", "convert", "merge", "transfer", "batch", "inject", "studio", "validate", "pack", "unpack",
 		"resize", "upscale", "tile", "fill-alpha", "adjust", "atlas"
 	};
 
 	public static bool IsCommand(string s) => s != null && Array.IndexOf(Commands, s) >= 0;
 
-	public static int Run(string[] args)
+	public static int Run(string[] args, string config = null)
 	{
 		if (args.Length == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h")
 		{
@@ -30,6 +30,11 @@ public static class Cli
 			return 2;
 		}
 		string cmd = args[0];
+		// A studio file asked for by name has to be usable: silently running with other rules is worse.
+		if (config != null && cmd != "studio" && (!Studio.Active || Studio.FromCache))
+		{
+			return Fail(Studio.Problem ?? "--config needs the path of a studio file.", 1);
+		}
 		Args a = new Args(args.Skip(1));
 		try
 		{
@@ -39,6 +44,9 @@ public static class Cli
 				"convert" => Convert(a),
 				"merge" => Merge(a),
 				"transfer" => Transfer(a),
+				"batch" => Batch(a),
+				"inject" => Inject(a),
+				"studio" => StudioStatus(),
 				"validate" => Validate(a),
 				"pack" => Pack(a),
 				"unpack" => Unpack(a),
@@ -159,6 +167,7 @@ public static class Cli
 			Materials = mats,
 			Resolution = res,
 			Bleed = a.Int("bleed", 8),
+			Name = a.Str("name", null),
 			Padding = a.Str("padding", "normal").Equals("infinite", StringComparison.OrdinalIgnoreCase)
 				? MergeCore.PaddingMode.Infinite : MergeCore.PaddingMode.Normal,
 		};
@@ -184,7 +193,7 @@ public static class Cli
 		}
 		return Ok(new Dictionary<string, object>
 		{
-			["command"] = "merge", ["materials"] = mats.Count, ["resolution"] = res,
+			["command"] = "merge", ["materials"] = mats.Count, ["material"] = result.Name, ["resolution"] = res,
 			["overlap_texels"] = result.Overlap?.ConflictTexels ?? 0,
 			["outputs"] = outputs, ["dir"] = Full(outDir),
 		});
@@ -243,6 +252,131 @@ public static class Cli
 		});
 	}
 
+	private static int Batch(Args a)
+	{
+		string stack = a.Req("stack");
+		string dir = Full(a.Req("dir"));
+		if (!Directory.Exists(dir)) return Fail("Folder not found: " + dir, 1);
+		// A file, or the name of a stack in the studio file.
+		Studio.Stack shared = Studio.Stacks.FirstOrDefault(s => string.Equals(s.Name, stack, StringComparison.OrdinalIgnoreCase));
+		string text = File.Exists(stack) ? File.ReadAllText(stack) : shared?.Text;
+		if (text == null)
+		{
+			return Fail("No stack '" + stack + "'." + (Studio.Stacks.Count > 0 ? " The studio file has: " + string.Join(", ", Studio.Stacks.Select(s => s.Name)) + "." : " Pass a .glbatch file."), 1);
+		}
+		BatchCore.Export ex = new BatchCore.Export();
+		List<BatchCore.Op> ops = BatchCore.Deserialize(text, ex);
+		if (ops.Count == 0) return Fail("'" + stack + "' holds no Batch steps.", 1);
+		List<object> notes = new List<object>();
+		if (ex.Sources != BatchCore.SourceAction.Keep && !a.Flag("allow-source-changes"))
+		{
+			notes.Add("The stack " + (ex.Sources == BatchCore.SourceAction.Delete ? "deletes" : "moves") + " its source files. They were kept: pass --allow-source-changes to let it.");
+			ex.Sources = BatchCore.SourceAction.Keep;
+		}
+		string outDir = a.Str("out", null);
+		if (outDir != null)
+		{
+			ex.Place = BatchCore.OutputPlace.Folder;
+			ex.FolderPath = Full(outDir);
+		}
+		BatchCore.Plan plan = BatchCore.MakePlan(BatchCore.Scan(dir, a.Flag("recurse"), ex), ops, ex);
+		notes.AddRange(plan.Notes);
+		bool dry = a.Flag("dry-run");
+		Dictionary<string, object> result = new Dictionary<string, object>
+		{
+			["command"] = "batch", ["dry_run"] = dry, ["files_found"] = plan.FileCount,
+			["outputs"] = plan.Outputs.Select(o => (object)new Dictionary<string, object>
+			{
+				["file"] = o.Target, ["steps"] = o.Steps, ["from"] = o.Sources, ["replaces"] = o.Overwrites,
+			}).ToList(),
+			["sources"] = ex.Sources == BatchCore.SourceAction.Keep ? "keep" : ex.Sources == BatchCore.SourceAction.Delete ? "delete" : "move",
+			["notes"] = notes,
+		};
+		if (!dry && plan.Outputs.Count > 0)
+		{
+			BatchCore.Result r = BatchCore.Run(plan, ex, null, System.Threading.CancellationToken.None);
+			result["written"] = r.Written;
+			if (r.Moved > 0) result["moved"] = r.Moved;
+			if (r.Deleted > 0) result["deleted"] = r.Deleted;
+			if (r.Errors.Count > 0)
+			{
+				return Fail("Wrote " + r.Written + " files with " + r.Errors.Count + (r.Errors.Count == 1 ? " error: " : " errors: ") + string.Join("; ", r.Errors), 1);
+			}
+		}
+		else if (!dry)
+		{
+			result["written"] = 0;
+		}
+		return Ok(result);
+	}
+
+	private static int Inject(Args a)
+	{
+		List<InjectorTarget> targets = InjectorTarget.All();
+		string wanted = a.Req("target");
+		InjectorTarget target = targets.FirstOrDefault(t => string.Equals(t.Name, wanted, StringComparison.OrdinalIgnoreCase))
+			?? throw new UsageError("No target '" + wanted + "'. There are: " + string.Join(", ", targets.Select(t => t.Name)) + ".");
+		string shaderName = a.Str("shader", null);
+		KeyValuePair<string, string> shader = shaderName == null ? target.Shaders[0] : target.Shaders.FirstOrDefault(s => string.Equals(s.Key, shaderName, StringComparison.OrdinalIgnoreCase) || string.Equals(s.Value, shaderName, StringComparison.OrdinalIgnoreCase));
+		if (shader.Key == null)
+		{
+			throw new UsageError("No shader '" + shaderName + "'. " + target.Name + " has: " + string.Join(", ", target.Shaders.Select(s => s.Key)) + ".");
+		}
+		Dictionary<MapType, string> maps = new Dictionary<MapType, string>();
+		foreach (MapType m in (MapType[])Enum.GetValues(typeof(MapType)))
+		{
+			string path = a.Str(MaterialPreset.Key(m), null);
+			if (path == null) continue;
+			if (!File.Exists(path)) return Fail("Texture not found: " + path, 1);
+			maps[m] = Full(path);
+		}
+		if (maps.Count == 0)
+		{
+			throw new UsageError("Pass at least one map: " + string.Join(", ", ((MapType[])Enum.GetValues(typeof(MapType))).Select(m => "--" + MaterialPreset.Key(m))) + ".");
+		}
+		string material = a.Str("material", null) ?? MaterialPreset.DeriveMaterialName(maps);
+		string orm = null;
+		if (maps.ContainsKey(MapType.ORM))
+		{
+			maps = MaterialPreset.WithoutOrmInputs(maps);
+		}
+		else if ((a.Flag("pack-orm") || (Settings.InjectorOrm && Studio.IsLocked("injector.orm"))) && MaterialPreset.HasOrmInputs(maps))
+		{
+			orm = MaterialPreset.OrmPath(maps, material);
+			MaterialPreset.PackOrm(maps, orm);
+			maps = MaterialPreset.WithoutOrmInputs(maps);
+		}
+		string preset = target.Write(material + " exported " + DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv), material, shader.Value, maps, orm);
+		Dictionary<string, object> result = new Dictionary<string, object> { ["command"] = "inject", ["target"] = target.Name, ["material"] = material, ["preset"] = Full(preset) };
+		if (orm != null) result["orm"] = orm;
+		// Asking for --run is the consent the app otherwise asks for.
+		if (a.Flag("run"))
+		{
+			if (!target.HasCommand) return Fail(target.Name + " has no command to run. The preset was written to " + preset + ".", 1);
+			int code = target.RunCommand(material, Full(preset), out string output);
+			if (code != 0) return Fail(target.Name + "'s command failed (code " + code + "): " + output, 1);
+			result["output"] = output;
+		}
+		return Ok(result);
+	}
+
+	// What the studio file does, for checking it after an edit.
+	private static int StudioStatus()
+	{
+		Dictionary<string, object> result = new Dictionary<string, object>
+		{
+			["command"] = "studio", ["active"] = Studio.Active, ["name"] = Studio.Active ? Studio.Name : null, ["file"] = Studio.SourcePath,
+			["problem"] = Studio.Problem, ["notes"] = Studio.Notes.Cast<object>().ToList(),
+			["settings"] = Studio.SettingValues.Keys.Cast<object>().ToList(),
+			["pack_presets"] = Studio.PackPresets.Select(p => (object)p.Name).ToList(),
+			["stacks"] = Studio.Stacks.Select(s => (object)s.Name).ToList(),
+			["injectors"] = Studio.Injectors.Select(i => (object)i.Name).ToList(),
+		};
+		result["ok"] = Studio.Problem == null && Studio.Notes.Count == 0;
+		Console.WriteLine(Json.Write(result));
+		return (bool)result["ok"] ? 0 : 1;
+	}
+
 	private static int Validate(Args a)
 	{
 		Dictionary<PbrCore.Slot, FloatImage> maps = new Dictionary<PbrCore.Slot, FloatImage>();
@@ -261,7 +395,7 @@ public static class Cli
 			return Fail("Could not determine a map size.", 1);
 		}
 		PbrCore.Working work = PbrCore.Build(maps, w, h);
-		PbrCore.Settings s = new PbrCore.Settings();
+		PbrCore.Settings s = Studio.NewValidatorSettings();
 		PbrCore.Issue[] issues = PbrCore.Validate(work, s, out PbrCore.Stats stats);
 		int flagged = issues.Count(i => i != PbrCore.Issue.None);
 
@@ -470,6 +604,10 @@ public static class Cli
 	private static int Ok(Dictionary<string, object> result)
 	{
 		result["ok"] = true;
+		if (Studio.Problem != null)
+		{
+			result["studio_warning"] = Studio.Problem;
+		}
 		Console.WriteLine(Json.Write(result));
 		return 0;
 	}
@@ -490,9 +628,12 @@ public static class Cli
 			+ "  version\n"
 			+ "  convert   --mode <m> --in <f> --out <f> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]\n"
 			+ "            modes: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao\n"
-			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--no-textures] [--no-model] [--bits 8|16]\n"
+			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--name M_Name] [--no-textures] [--no-model] [--bits 8|16]\n"
 			+ "  transfer  --source <f> --dest <f> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--material name]\n"
 			+ "            [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]\n"
+			+ "  batch     --stack <file or studio stack> --dir <folder> [--out <dir>] [--recurse] [--dry-run] [--allow-source-changes]\n"
+			+ "  inject    --target <Maya|Blender|studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--shader name] [--material name] [--pack-orm] [--run]\n"
+			+ "  studio    (checks the studio file: what it sets, and any mistakes)\n"
 			+ "  validate  [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--fix --out-dir d] [--bits 8|16]\n"
 			+ "  pack      --r file[:R|G|B|A] --g ... --b ... [--a ...] --out <f>\n"
 			+ "  unpack    --in <f> [--out-dir d]\n"
@@ -502,7 +643,7 @@ public static class Cli
 			+ "  fill-alpha --in <f> --out <f> --alpha 0..1\n"
 			+ "  adjust    --in <f> --out <f> --op flip-green|flip-v|flip-h|invert\n"
 			+ "  atlas     --dir <d> --out <dir> [--size N] [--material-size N] [--padding N] [--name Atlas] [--bits 8|16]\n\n"
-			+ "Every command prints a JSON result to stdout. Exit codes: 0 ok, 1 error, 2 usage.";
+			+ "Every command takes --config <studio file>. Every command prints a JSON result to stdout. Exit codes: 0 ok, 1 error, 2 usage.";
 	}
 
 	// Minimal --key value / --flag argument reader.

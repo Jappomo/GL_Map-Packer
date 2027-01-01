@@ -8,6 +8,13 @@ namespace GLMapPacker;
 
 internal static class GfxUtil
 {
+	// The accent colour, or a grey one when the control is disabled.
+	public static Color AccentFor(System.Windows.Forms.Control c)
+	{
+		Palette p = Theme.Current;
+		return c.Enabled ? p.Accent : Theme.Mix(p.SurfaceAlt, p.TextMuted, 0.4);
+	}
+
 	public static Color ResolveBack(Control c)
 	{
 		for (Control control = c?.Parent; control != null; control = control.Parent)

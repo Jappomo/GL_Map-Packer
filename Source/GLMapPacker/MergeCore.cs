@@ -18,6 +18,8 @@ public static class MergeCore
 		public int Resolution = 2048;
 		public int Bleed = 8;
 		public PaddingMode Padding = PaddingMode.Normal;
+		// Name of the merged material; empty uses the first one's.
+		public string Name;
 	}
 
 	// How empty space (texels no material covers) is handled in the output maps.
@@ -96,11 +98,23 @@ public static class MergeCore
 		return Math.Max(256, Math.Min(8192, pow));
 	}
 
+	// A name for the merged material: the one given, else the first merged material's. A material left out of
+	// the merge keeps its name, so a clash gets a suffix.
+	public static string MaterialName(ModelMesh model, IList<int> mats, string wanted)
+	{
+		string name = string.IsNullOrWhiteSpace(wanted) ? model.Materials[mats[0]].Name : wanted.Trim();
+		while (model.Materials.Where((m, i) => !mats.Contains(i)).Any(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase)))
+		{
+			name += "_Merged";
+		}
+		return name;
+	}
+
 	public static Result Combine(ModelMesh model, Options opt, IProgress<int> progress = null)
 	{
 		int res = opt.Resolution;
 		List<int> mats = opt.Materials;
-		Result result = new Result { Resolution = res, Materials = new List<int>(mats) };
+		Result result = new Result { Resolution = res, Materials = new List<int>(mats), Name = MaterialName(model, mats, opt.Name) };
 
 		// Owner material per texel (priority: earlier in the list wins), plus the overlap report.
 		int[] owner = new int[res * res];

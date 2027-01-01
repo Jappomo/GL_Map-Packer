@@ -96,7 +96,7 @@ public partial class MainForm
 
 	private GearButton helpButton;
 
-	private static readonly string[] SectionNames = new string[7] { "Appearance", "Textures", "Naming", "Files", "Injector", "Automation", "About" };
+	private static readonly string[] SectionNames = Studio.Sections;
 
 	private sealed class SettingsRow
 	{
@@ -149,6 +149,7 @@ public partial class MainForm
 		BuildNamingSection();
 		BuildFilesSection();
 		BuildInjectorSection();
+		BuildStudioSection();
 		BuildAutomationSection();
 		BuildAboutSection();
 		pageSettings.Controls.Add(stNavCard);
@@ -159,6 +160,7 @@ public partial class MainForm
 		};
 		SyncSettingsPage();
 		ShowSettingsSection(0);
+		stNav.SelectedIndex = 0;
 		// Follow Windows: re-check the app mode when the user changes it.
 		SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
 	}
@@ -486,6 +488,7 @@ public partial class MainForm
 			}
 		}
 		FlatButton reset = StButton("Reset suffixes");
+		reset.Enabled = !Studio.LocksAnyOf("naming.suffix.");
 		reset.Click += delegate
 		{
 			Settings.ResetSuffixes();
@@ -547,7 +550,7 @@ public partial class MainForm
 		stSoftware = StToggle(new string[2] { "Maya", "Blender" }, delegate(int i)
 		{
 			Settings.BlenderDefault = i == 1;
-			softwareCombo.SelectedIndex = i;
+			SelectTarget(i == 1 ? InjectorTarget.TargetKind.Blender : InjectorTarget.TargetKind.Maya);
 		});
 		stAssign = StToggle(new string[2] { "True", "False" }, delegate(int i)
 		{
@@ -698,6 +701,7 @@ public partial class MainForm
 		StHint("GLMapPacker.exe convert --mode color-to-normal --in albedo.png --out normal.png", 2);
 		StHint("GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite", 2);
 		StHint("GLMapPacker.exe transfer --source old.glb --dest new.glb --out textures/", 2);
+		StHint("GLMapPacker.exe batch --stack export.glbatch --dir textures/", 2);
 		StHint("GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png", 2);
 		StHint("GLMapPacker.exe help   lists every command.", 6);
 		FlatButton copyExamples = StButton("Copy examples");
@@ -734,6 +738,7 @@ public partial class MainForm
 			+ "GLMapPacker.exe convert --mode height-to-ao --in height.png --out ao.png\n"
 			+ "GLMapPacker.exe merge --model dino.obj --out merged/ --padding infinite\n"
 			+ "GLMapPacker.exe transfer --source old.glb --dest new.glb --out textures/\n"
+			+ "GLMapPacker.exe batch --stack export.glbatch --dir textures/ --dry-run\n"
 			+ "GLMapPacker.exe validate --albedo a.png --roughness r.png --metallic m.png --ao o.png\n"
 			+ "GLMapPacker.exe pack --r ao.png --g rough.png --b metal.png --out orm.png\n"
 			+ "GLMapPacker.exe upscale --in tex.png --out tex2x.png --factor 2\n";
@@ -774,7 +779,7 @@ public partial class MainForm
 		{
 			if (MessageBox.Show(this, "Reset every setting to its default?", "Reset settings", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
 			{
-				Settings.ResetAll();
+				Settings.ResetToBaseline();
 				SyncSettingsPage();
 				ApplyFormatDefaults();
 				SettingsChanged();
@@ -812,6 +817,7 @@ public partial class MainForm
 			stRemember.Checked = Settings.RememberBatch;
 			stSoftware.SelectedIndex = Settings.BlenderDefault ? 1 : 0;
 			stBridge.Value = Settings.BridgeFolder;
+			stStudioPath.Value = Settings.StudioFile;
 			stAssign.SelectedIndex = Settings.AssignToSelection ? 0 : 1;
 			foreach (SettingsBlock b in stRows.Keys.OfType<SettingsBlock>())
 			{
@@ -848,6 +854,8 @@ public partial class MainForm
 		}
 		stRestart.Enabled = Settings.UiScale != stStartupScale;
 		stRestart.Invalidate();
+		stStudioRestart.Enabled = Settings.StudioFile != stStartupStudio;
+		stStudioRestart.Invalidate();
 		stDepth.Enabled = Settings.Format == ImageCore.OutputFormat.Png;
 		stDepth.Invalidate();
 	}
@@ -855,7 +863,7 @@ public partial class MainForm
 	private string StatusRightText()
 	{
 		string fmt = Settings.Format.ToString().ToUpperInvariant();
-		return "GL Map Packer " + AppVersion + "  •  Float32 processing  •  " + (Settings.Format == ImageCore.OutputFormat.Png ? (Settings.Png16 ? "16-bit PNG" : "8-bit PNG") : fmt);
+		return "GL Map Packer " + AppVersion + "  •  Float32 processing  •  " + (Settings.Format == ImageCore.OutputFormat.Png ? (Settings.Png16 ? "16-bit PNG" : "8-bit PNG") : fmt) + (Studio.Active ? "  •  " + Studio.Name : "");
 	}
 
 	// Pushes the default format and bit depth into the tabs.

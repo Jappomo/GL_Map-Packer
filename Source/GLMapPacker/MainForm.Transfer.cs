@@ -187,7 +187,7 @@ public partial class MainForm
 		tfPreviewCard.Bounds = new Rectangle(leftW + gap + midW + gap, 0, rightW, h);
 
 		int cw = leftW - pad * 2;
-		int y = Stack(tfCapOp, tfOpCombo, pad, tfSourceCard.ContentTop, cw);
+		int y = MeshHasChoice ? Stack(tfCapOp, tfOpCombo, pad, tfSourceCard.ContentTop, cw) : tfSourceCard.ContentTop;
 		tfSourceBox.Bounds = new Rectangle(pad, y, cw, Ui.S(44));
 		tfSourceInfo.Bounds = new Rectangle(pad, tfSourceBox.Bottom + Ui.S(8), cw, Ui.S(32));
 		y = Stack(tfCapMaterial, tfMaterialCombo, pad, tfSourceInfo.Bottom + Ui.S(6), cw) - Ui.S(2);

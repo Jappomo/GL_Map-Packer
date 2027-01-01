@@ -132,6 +132,9 @@ public class PreviewBox : Control, IThemeable
 
 	public event Action<string> FileDropped;
 
+	// Several files at once, when someone is listening.
+	public event Action<string[]> FilesDropped;
+
 	public PreviewBox()
 	{
 		CornerRadius = Ui.S(10);
@@ -339,7 +342,14 @@ public class PreviewBox : Control, IThemeable
 		Invalidate();
 		if (e.Data.GetData(DataFormats.FileDrop) is string[] array && array.Length > 0)
 		{
-			FileDropped?.Invoke(array[0]);
+			if (array.Length > 1 && FilesDropped != null)
+			{
+				FilesDropped(array);
+			}
+			else
+			{
+				FileDropped?.Invoke(array[0]);
+			}
 		}
 		base.OnDragDrop(e);
 	}

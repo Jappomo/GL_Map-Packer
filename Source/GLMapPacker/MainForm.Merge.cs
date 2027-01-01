@@ -36,6 +36,7 @@ public partial class MainForm
 
 	private Panel mgListPanel;         // scrollable material rows
 	private Label mgTexCaption;
+	private LabeledField mgNameField;
 	private readonly Dictionary<Settings.MapKind, FileDropBox> mgSlots = new Dictionary<Settings.MapKind, FileDropBox>();
 	private Label mgSlotHint;
 
@@ -148,6 +149,8 @@ public partial class MainForm
 			}
 		};
 		mgMatCard.Controls.Add(mgListPanel);
+		mgNameField = new LabeledField("Merged material name") { Placeholder = "First ticked material" };
+		mgMatCard.Controls.Add(mgNameField);
 		mgMatCard.Controls.Add(mgTexCaption);
 		mgMatCard.Controls.Add(mgSlotHint);
 
@@ -203,7 +206,7 @@ public partial class MainForm
 		// Model card contents.
 		int x = pad;
 		int cw = leftW - pad * 2;
-		int y = Stack(mgCapOp, mgOpCombo, x, mgModelCard.ContentTop, cw);
+		int y = MeshHasChoice ? Stack(mgCapOp, mgOpCombo, x, mgModelCard.ContentTop, cw) : mgModelCard.ContentTop;
 		mgModelBox.Location = new Point(x, y); mgModelBox.Size = new Size(cw, Ui.S(44)); y = mgModelBox.Bottom + Ui.S(10);
 		mgSummary.Location = new Point(x, y); mgSummary.Size = new Size(cw, Ui.S(48)); y = mgSummary.Bottom + Ui.S(8);
 		// Resolution and bit depth share a row so everything fits the smallest window.
@@ -225,10 +228,12 @@ public partial class MainForm
 		int mcw = midW - pad * 2;
 		int my = mgMatCard.ContentTop;
 		// The list gives up height first when the window is short.
-		int below = Ui.S(12 + 22 + 6 + 40) + MergeSlots.Length * Ui.S(48) + pad;
+		int below = mgNameField.Height + Ui.S(8 + 12 + 22 + 6 + 40) + MergeSlots.Length * Ui.S(48) + pad;
 		int listH = Math.Max(Ui.S(84), Math.Min(Ui.S(200), h - my - below));
 		mgListPanel.Location = new Point(mx, my); mgListPanel.Size = new Size(mcw, listH);
-		my = mgListPanel.Bottom + Ui.S(12);
+		mgNameField.Location = new Point(mx, mgListPanel.Bottom + Ui.S(8));
+		mgNameField.Width = mcw;
+		my = mgNameField.Bottom + Ui.S(12);
 		mgTexCaption.Location = new Point(mx, my); mgTexCaption.Size = new Size(mcw, Ui.S(22)); my = mgTexCaption.Bottom + Ui.S(6);
 		foreach (Settings.MapKind k in MergeSlots)
 		{
@@ -535,6 +540,7 @@ public partial class MainForm
 			return;
 		}
 		List<int> sel = SelectedMaterials();
+		mgNameField.Placeholder = sel.Count == 0 ? "First ticked material" : mgModel.Materials[sel[0]].Name;
 		mgPreview.Image = RenderUvPreview(512, sel);
 		if (sel.Count < 2)
 		{
@@ -642,6 +648,7 @@ public partial class MainForm
 			Materials = sel,
 			Resolution = res,
 			Bleed = (int)mgBleed.Value,
+			Name = mgNameField.Value,
 			Padding = mgPadCombo.SelectedIndex == 1 ? MergeCore.PaddingMode.Infinite : MergeCore.PaddingMode.Normal
 		};
 		bool sixteen = mgBitToggle.SelectedIndex == 1;

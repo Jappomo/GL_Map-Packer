@@ -14,7 +14,23 @@ public class SettingsNav : Control, IThemeable
 
 	private int hoverIndex = -1;
 
+	private readonly System.Collections.Generic.List<int> shown = new System.Collections.Generic.List<int>();
+
 	public int ItemHeight => Ui.S(38);
+
+	// A hidden section leaves the list; the others keep their index.
+	public void SetHidden(int index, bool value)
+	{
+		if (value && shown.Count > 1 && shown.Remove(index))
+		{
+			base.Height = shown.Count * ItemHeight;
+			if (selected == index)
+			{
+				SelectedIndex = shown[0];
+			}
+			Invalidate();
+		}
+	}
 
 	public string[] Items
 	{
@@ -25,6 +41,8 @@ public class SettingsNav : Control, IThemeable
 		set
 		{
 			items = value ?? new string[0];
+			shown.Clear();
+			for (int i = 0; i < items.Length; i++) shown.Add(i);
 			base.Height = items.Length * ItemHeight;
 			Invalidate();
 		}
@@ -64,7 +82,7 @@ public class SettingsNav : Control, IThemeable
 	private int IndexAt(int y)
 	{
 		int i = y / ItemHeight;
-		return y < 0 || i >= items.Length ? -1 : i;
+		return y < 0 || i >= shown.Count ? -1 : shown[i];
 	}
 
 	protected override void OnMouseMove(MouseEventArgs e)
@@ -102,9 +120,10 @@ public class SettingsNav : Control, IThemeable
 		g.SmoothingMode = SmoothingMode.AntiAlias;
 		g.Clear(GfxUtil.ResolveBack(this));
 		int radius = Ui.S(8);
-		for (int i = 0; i < items.Length; i++)
+		for (int n = 0; n < shown.Count; n++)
 		{
-			Rectangle r = new Rectangle(0, i * ItemHeight + Ui.S(2), base.Width - 1, ItemHeight - Ui.S(4));
+			int i = shown[n];
+			Rectangle r = new Rectangle(0, n * ItemHeight + Ui.S(2), base.Width - 1, ItemHeight - Ui.S(4));
 			Color fore = p.Text;
 			if (i == selected)
 			{

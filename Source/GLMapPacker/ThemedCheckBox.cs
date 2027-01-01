@@ -47,8 +47,9 @@ public class ThemedCheckBox : CheckBox, IThemeable
 		int y = (base.Height - num) / 2;
 		Rectangle r = new Rectangle(0, y, num, num);
 		float t = check.Value;
-		GfxUtil.FillRounded(graphics, r, Ui.S(5), Theme.Mix(current.SurfaceAlt, current.Accent, t));
-		GfxUtil.DrawRounded(graphics, r, Ui.S(5), Theme.Mix(current.Border, current.Accent, t), Ui.S(1.2f));
+		Color accent = GfxUtil.AccentFor(this);
+		GfxUtil.FillRounded(graphics, r, Ui.S(5), Theme.Mix(current.SurfaceAlt, accent, t));
+		GfxUtil.DrawRounded(graphics, r, Ui.S(5), Theme.Mix(current.Border, accent, t), Ui.S(1.2f));
 		if (t > 0.05f)
 		{
 			using Pen pen = new Pen(Theme.Mix(current.Accent, current.AccentText, t), Ui.S(2f));
@@ -64,6 +65,6 @@ public class ThemedCheckBox : CheckBox, IThemeable
 			});
 		}
 		Rectangle bounds = new Rectangle(num + Ui.S(10), 0, base.Width - num - Ui.S(10), base.Height);
-		TextRenderer.DrawText(graphics, Text, Font, bounds, current.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+		TextRenderer.DrawText(graphics, Text, Font, bounds, Enabled ? current.Text : current.TextMuted, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
 	}
 }

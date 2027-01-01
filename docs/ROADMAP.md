@@ -2,18 +2,7 @@
 
 What comes next, in order. Size is relative: S, M or L.
 
-## 1. Studio setup
-
-| Feature | Size | What it is |
-|---|---|---|
-| Studio config file | M | One JSON file holds naming, channel packing presets, formats, Validator ranges and folders. It can lock or hide options, and the UI follows it. |
-| Batch from the command line | S | `batch --stack game.glbatch --dir textures`, using the stacks the Batch tab already saves. Also an MCP tool. |
-| Custom injector | M | Export the preset for any tool: choose the key names, then run your own script or command after export. |
-| Merged material name | S | Type a name instead of the fixed `Merged`. |
-
-The config file is found next to the exe, or at a path given in Settings or with `--config`. A shared network folder works, with access handled by Windows. Order: built-in defaults, then the user's settings, then the studio file, which wins for locked options.
-
-## 2. Later
+## Next
 
 | Feature | Size | Note |
 |---|---|---|
@@ -25,5 +14,7 @@ The config file is found next to the exe, or at a path given in Settings or with
 | Unwrap a mesh without UVs | L | So Transfer can take any destination. |
 
 ## Done
+
+**Studio setup**: a shared studio file with locks and hidden options, Batch and the Injector from the command line, custom Injector targets, and a name for the merged material. See [STUDIO.md](STUDIO.md).
 
 **Transfer textures between meshes** is in the Mesh tab, the command line and the MCP server. Checked against Blender's bakes of the same models, and by copying to a different layout and back.

@@ -123,13 +123,13 @@ public class SegmentedToggle : Control, IThemeable
 			Rectangle r = SegmentRect(i);
 			if (i == selected)
 			{
-				GfxUtil.FillRounded(graphics, r, r.Height / 2, current.Accent);
+				GfxUtil.FillRounded(graphics, r, r.Height / 2, GfxUtil.AccentFor(this));
 			}
 			else if (i == hoverIndex)
 			{
 				GfxUtil.FillRounded(graphics, r, r.Height / 2, Theme.Mix(current.SurfaceAlt, current.Text, 0.07));
 			}
-			Color fore = i == selected ? current.AccentText : (i == hoverIndex ? current.Text : current.TextMuted);
+			Color fore = i == selected ? (Enabled ? current.AccentText : current.Text) : (i == hoverIndex ? current.Text : current.TextMuted);
 			TextRenderer.DrawText(graphics, options[i], Ui.Label, r, fore, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 		}
 	}

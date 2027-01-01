@@ -16,7 +16,44 @@ public class TabStrip : Control, IThemeable
 
 	private readonly Tween slide;
 
+	private readonly System.Collections.Generic.HashSet<int> hidden = new System.Collections.Generic.HashSet<int>();
+
 	private int Inset => Ui.S(4);
+
+	// Hidden tabs keep their index but take no room.
+	public void SetHidden(int index, bool value)
+	{
+		if (value ? hidden.Add(index) : hidden.Remove(index))
+		{
+			slide.Snap(Place(selected));
+			Invalidate();
+		}
+	}
+
+	public int FirstVisible
+	{
+		get
+		{
+			for (int i = 0; i < tabs.Length; i++)
+			{
+				if (!hidden.Contains(i)) return i;
+			}
+			return 0;
+		}
+	}
+
+	// Position among the visible tabs.
+	private int Place(int index)
+	{
+		int n = 0;
+		for (int i = 0; i < index; i++)
+		{
+			if (!hidden.Contains(i)) n++;
+		}
+		return n;
+	}
+
+	private int VisibleCount => tabs.Length - hidden.Count;
 
 	public string[] Tabs
 	{
@@ -51,11 +88,11 @@ public class TabStrip : Control, IThemeable
 				}
 				else if (fromNone)
 				{
-					slide.Snap(value);
+					slide.Snap(Place(value));
 				}
 				else
 				{
-					slide.To(value);
+					slide.To(Place(value));
 				}
 				if (this.SelectedIndexChanged != null)
 				{
@@ -70,11 +107,11 @@ public class TabStrip : Control, IThemeable
 	// Index of the tab that sits after a small dotted separator (-1 for none).
 	public int SeparatorBefore { get; set; } = -1;
 
-	private bool HasSeparator => SeparatorBefore > 0 && SeparatorBefore < tabs.Length;
+	private bool HasSeparator => SeparatorBefore > 0 && SeparatorBefore < tabs.Length && !hidden.Contains(SeparatorBefore) && Place(SeparatorBefore) > 0;
 
 	private int SeparatorGap => HasSeparator ? Ui.S(16) : 0;
 
-	public int PreferredWidth => tabs.Length * PillWidth + SeparatorGap + Inset * 2;
+	public int PreferredWidth => VisibleCount * PillWidth + SeparatorGap + Inset * 2;
 
 	public event EventHandler SelectedIndexChanged;
 
@@ -97,7 +134,8 @@ public class TabStrip : Control, IThemeable
 	{
 		for (int i = 0; i < tabs.Length; i++)
 		{
-			Rectangle r = PillRect(i);
+			if (hidden.Contains(i)) continue;
+			Rectangle r = PillRect(Place(i));
 			if (x >= r.Left && x < r.Right)
 			{
 				return i;
@@ -112,7 +150,7 @@ public class TabStrip : Control, IThemeable
 		float x = Inset + index * PillWidth;
 		if (HasSeparator)
 		{
-			x += SeparatorGap * Math.Max(0f, Math.Min(1f, index - (SeparatorBefore - 1)));
+			x += SeparatorGap * Math.Max(0f, Math.Min(1f, index - (Place(SeparatorBefore) - 1)));
 		}
 		return x;
 	}
@@ -162,12 +200,12 @@ public class TabStrip : Control, IThemeable
 		GfxUtil.DrawRounded(graphics, track, radius, current.Border);
 		if (hoverIndex >= 0 && hoverIndex != selected)
 		{
-			GfxUtil.FillRounded(graphics, PillRect(hoverIndex), radius - Inset, Theme.Mix(current.SurfaceAlt, current.Text, 0.06));
+			GfxUtil.FillRounded(graphics, PillRect(Place(hoverIndex)), radius - Inset, Theme.Mix(current.SurfaceAlt, current.Text, 0.06));
 		}
 		if (HasSeparator)
 		{
 			// Two small dots centred in the gap before the separated tab.
-			float cx = Inset + SeparatorBefore * PillWidth + SeparatorGap / 2f;
+			float cx = Inset + Place(SeparatorBefore) * PillWidth + SeparatorGap / 2f;
 			float cy = base.Height / 2f;
 			float d = Ui.S(4);
 			float off = Ui.S(4);
@@ -182,10 +220,11 @@ public class TabStrip : Control, IThemeable
 		Font font = Ui.Strong;
 		for (int i = 0; i < tabs.Length; i++)
 		{
+			if (hidden.Contains(i)) continue;
 			// Text turns white as the sliding pill passes underneath it.
-			float under = selected < 0 ? 0f : Math.Max(0f, 1f - Math.Abs(slide.Value - i));
+			float under = selected < 0 ? 0f : Math.Max(0f, 1f - Math.Abs(slide.Value - Place(i)));
 			Color color = Theme.Mix(i == hoverIndex ? current.Text : current.TextMuted, current.AccentText, under);
-			TextRenderer.DrawText(graphics, tabs[i], font, PillRect(i), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+			TextRenderer.DrawText(graphics, tabs[i], font, PillRect(Place(i)), color, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 		}
 	}
 }

@@ -622,7 +622,7 @@ public partial class MainForm
 			cvSource = img;
 			cvPath = path;
 			// Output bit depth starts at the source's; the toggle can still override it.
-			cvBitToggle.SelectedIndex = img.SourceBitDepth >= 16 ? 1 : 0;
+			cvBitToggle.SelectedIndex = Studio.IsLocked("textures.png16") ? cvBitToggle.SelectedIndex : img.SourceBitDepth >= 16 ? 1 : 0;
 			cvProxy = null;
 			cvProxySide = -1;
 			cvSaveBtn.Enabled = true;

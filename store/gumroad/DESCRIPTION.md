@@ -57,6 +57,9 @@ Drop a material's maps and they sort themselves into the right slots by suffix. 
 **Your pipeline, your rules**
 Set your texture and material prefixes and the suffix list for every map type once: Batch, Atlas, Convert and the Injector all follow them. Tune the Validator's ranges (albedo sRGB, metal reflectance, roughness) and save Batch stacks as reusable presets.
 
+**Studio setup**
+Share one file with your team: naming, packing presets, Validator ranges, Batch stacks and your own Injector targets, with options locked or hidden for artists. Run the same Batch stacks from the command line in your pipeline.
+
 **Also**
 Six themes, interface sizes from 75% to 200%, and a full illustrated tutorial.
 

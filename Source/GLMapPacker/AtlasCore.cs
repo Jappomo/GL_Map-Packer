@@ -94,7 +94,7 @@ public static class AtlasCore
 	// Suffixes per map type from Settings > Naming, longest first so "_basecolor" wins over "_color".
 	private static KeyValuePair<string, Map>[] Suffixes => BuildSuffixes();
 
-	private static Settings.MapKind KindOf(Map m)
+	internal static Settings.MapKind KindOf(Map m)
 	{
 		return m switch
 		{

@@ -371,7 +371,11 @@ public static class MaterialPreset
 
 	public static string WriteAtomic(string json, Software software = Software.Maya)
 	{
-		string text = TargetPath(software);
+		return WriteAtomic(json, TargetPath(software));
+	}
+
+	public static string WriteAtomic(string json, string text)
+	{
 		string directoryName = Path.GetDirectoryName(text);
 		Directory.CreateDirectory(directoryName);
 		string text2 = text + ".tmp";

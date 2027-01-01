@@ -195,6 +195,7 @@ public partial class MainForm
 			LoadBatchStack();
 		};
 		bpStackCard.Controls.AddRange(new Control[4] { bpAddCombo, bpStack, bpSaveStack, bpLoadStack });
+		BuildStudioStacks();
 		// Step settings and preview.
 		bpParamsCard = Card("Step settings");
 		bpParams = new Panel
@@ -429,20 +430,25 @@ public partial class MainForm
 		}
 		try
 		{
-			List<BatchCore.Op> ops = BatchCore.Deserialize(File.ReadAllText(d.FileName), bpExport);
-			bpOps.Clear();
-			bpOps.AddRange(ops);
-			bpStack.SetOps(bpOps);
-			bpStack.Selected = bpOps.FirstOrDefault();
-			SyncExportControls();
-			BuildBatchParams();
-			QueueBatchPlan();
-			Notifier.Info("Loaded " + ops.Count + (ops.Count == 1 ? " step" : " steps") + " from " + Path.GetFileName(d.FileName));
+			UseStack(File.ReadAllText(d.FileName), Path.GetFileName(d.FileName));
 		}
 		catch (Exception ex)
 		{
 			Notifier.Error("Couldn't load the stack: " + ex.Message);
 		}
+	}
+
+	private void UseStack(string text, string name)
+	{
+		List<BatchCore.Op> ops = BatchCore.Deserialize(text, bpExport);
+		bpOps.Clear();
+		bpOps.AddRange(ops);
+		bpStack.SetOps(bpOps);
+		bpStack.Selected = bpOps.FirstOrDefault();
+		SyncExportControls();
+		BuildBatchParams();
+		QueueBatchPlan();
+		Notifier.Info("Loaded " + ops.Count + (ops.Count == 1 ? " step" : " steps") + " from " + name);
 	}
 
 	// The stack, export settings and folder are kept between sessions.
@@ -542,6 +548,10 @@ public partial class MainForm
 		{
 			foreach (Control c in row.Key.Where(c => c != null))
 			{
+				if (!(c is Label))
+				{
+					Lock(c, "batch.stack");
+				}
 				bpParams.Controls.Add(c);
 				HookParamsWheel(c);
 			}
@@ -551,12 +561,30 @@ public partial class MainForm
 		LayoutBatchPage();
 	}
 
-	private static readonly string[] PickNames = new string[5] { "Red", "Green", "Blue", "Alpha", "Grey" };
+	private static readonly string[] PickNames = new string[6] { "Red", "Green", "Blue", "Alpha", "Grey", "Inverted" };
 
 	private static readonly string[] FillNames = new string[3] { "Fill black", "Fill white", "Skip set" };
 
 	private void BuildPackParams(BatchCore.PackOp p)
 	{
+		List<PackPreset> presets = PackPreset.Available();
+		ThemedComboBox preset = new ThemedComboBox { Placeholder = "Fill from a packing preset…" };
+		preset.Items.AddRange(presets.Select(x => (object)x.Name).ToArray());
+		preset.SelectedIndex = -1;
+		preset.SelectedIndexChanged += delegate
+		{
+			if (preset.SelectedIndex >= 0)
+			{
+				presets[preset.SelectedIndex].ApplyTo(p);
+				// The step's controls, this one included, are rebuilt once its own event is over.
+				BeginInvoke((Action)delegate
+				{
+					BuildBatchParams();
+					BatchOpEdited();
+				});
+			}
+		};
+		BpRow(preset);
 		string[] sufs = p.Suffixes();
 		BatchCore.Pick[] picks = p.Picks();
 		BatchCore.Fill[] missing = p.Missing();
@@ -1084,7 +1112,7 @@ public partial class MainForm
 		bpPlaceField.Visible = i != 0;
 		bpPlaceBrowse.Visible = i == 2;
 		bpPlaceField.LabelText = i == 2 ? "Output folder" : "Subfolder name";
-		bpPlaceField.Box.ReadOnly = i == 2;
+		bpPlaceField.Box.ReadOnly = Studio.IsLocked("batch.stack") || i == 2;
 		bpPlaceField.Value = i == 2 ? bpExport.FolderPath : bpExport.SubfolderName;
 		bpSyncing = wasSyncing;
 		LayoutBatchPage();
@@ -1299,7 +1327,14 @@ public partial class MainForm
 		bpSourceCard.Size = new Size(side, bpFolderInfo.Bottom + Pad);
 		bpStackCard.Location = new Point(0, bpSourceCard.Bottom + Gap);
 		bpStackCard.Size = new Size(side, Math.Max(Ui.S(200), height - bpStackCard.Top));
-		bpAddCombo.Location = new Point(Pad, bpStackCard.ContentTop);
+		int sy = bpStackCard.ContentTop;
+		if (Studio.Stacks.Count > 0)
+		{
+			bpStudioCombo.Location = new Point(Pad, sy);
+			bpStudioCombo.Width = inner;
+			sy = bpStudioCombo.Bottom + Ui.S(8);
+		}
+		bpAddCombo.Location = new Point(Pad, sy);
 		bpAddCombo.Width = inner;
 		int sby = bpStackCard.Height - Pad - Ui.S(34);
 		int half = (inner - Ui.S(8)) / 2;

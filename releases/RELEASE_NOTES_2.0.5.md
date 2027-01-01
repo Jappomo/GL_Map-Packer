@@ -6,8 +6,19 @@ Requires Windows 10 or 11 with .NET Framework 4.8. The installer updates 2.0 in 
 ## New
 
 - **Transfer textures between meshes**: the Merge tab is now **Mesh**, with an **Operation** picker: Merge materials or Transfer textures. Load a textured model and one with different UVs or topology, press Transfer, check each map and export the textures and model. Normal maps are converted to the new UVs. Also `transfer` on the command line and in the MCP server.
+- **Studio setup**: one shared file (`glmap-studio.json`) sets naming, packing presets, Validator ranges, Batch stacks and Injector targets for a team, and locks or hides options. Settings > Studio saves your setup as one. See `docs/STUDIO.md` and the `studio-example` folder.
+- **Your own Injector targets**: choose the names in the preset and run your own import script after each export.
+- **Batch and Injector without the window**: `batch` runs a saved stack over a folder, `inject` writes a material preset, and both are in the MCP server.
+- **Merged material name**: type one in Merge, or leave it empty to use the first material's name.
+
+## Fixed
+
+- The **Preset** list in Pack had no effect. It now labels each channel, inverts roughness where a preset needs smoothness, sorts several dropped files by suffix and names the result.
+- Packing maps of different sizes now scales them to the largest instead of leaving part of the texture empty.
 
 ## Changed
+
+- Settings are saved as changes only. Settings from earlier versions carry over.
 
 - glTF materials with a plain base color and no texture now carry that color into a transfer.
 - The Injector scripts are the same as in 2.0.

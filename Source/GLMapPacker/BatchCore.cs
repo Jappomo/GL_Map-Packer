@@ -145,7 +145,9 @@ public static class BatchCore
 		Green,
 		Blue,
 		Alpha,
-		Gray
+		Gray,
+		// Grey turned over: roughness read as smoothness.
+		Inverted
 	}
 
 	public enum Fill
@@ -163,6 +165,8 @@ public static class BatchCore
 		{
 		case Pick.Alpha:
 			return c == 4 ? img.Data[s + 3] : 1f;
+		case Pick.Inverted:
+			return 1f - Sample(img, i, Pick.Gray);
 		case Pick.Gray:
 			return c >= 3 ? 0.2126f * img.Data[s] + 0.7152f * img.Data[s + 1] + 0.0722f * img.Data[s + 2] : img.Data[s];
 		default:
@@ -753,7 +757,7 @@ public static class BatchCore
 
 		public string OrmSuffix = AppSettings.SuffixText(MapKind.ORM);
 
-		public bool Metal60;
+		public bool Metal60 = Studio.NewValidatorSettings().MetalMinPercent < 65f;
 
 		public override string Kind => "PbrFix";
 
@@ -811,10 +815,8 @@ public static class BatchCore
 			}
 			Size ps = FloatImage.FitSize(albedo.Width, albedo.Height, Math.Min(1024, Math.Max(albedo.Width, albedo.Height)));
 			Dictionary<PbrCore.Slot, FloatImage> small = full.ToDictionary(kv => kv.Key, kv => Sized(kv.Value, ps.Width, ps.Height));
-			PbrCore.Settings s = new PbrCore.Settings
-			{
-				MetalMinPercent = metalPercent
-			};
+			PbrCore.Settings s = Studio.NewValidatorSettings();
+			s.MetalMinPercent = metalPercent;
 			PbrCore.AutoCorrect(PbrCore.Build(small, ps.Width, ps.Height), s);
 			FloatImage r = PbrCore.FixedMap(full, slot, s);
 			r.SourceBitDepth = full[slot].SourceBitDepth;

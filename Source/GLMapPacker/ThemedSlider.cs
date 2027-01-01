@@ -191,8 +191,9 @@ public class ThemedSlider : Control, IThemeable
 		Graphics graphics = e.Graphics;
 		graphics.SmoothingMode = SmoothingMode.AntiAlias;
 		graphics.Clear(GfxUtil.ResolveBack(this));
+		Color accent = GfxUtil.AccentFor(this);
 		Rectangle top = new Rectangle(0, 0, base.Width, Ui.S(22));
-		TextRenderer.DrawText(graphics, Caption, Ui.Body, top, current.Text, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
+		TextRenderer.DrawText(graphics, Caption, Ui.Body, top, Enabled ? current.Text : current.TextMuted, TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter);
 		string text = val.ToString("F" + Decimals, CultureInfo.InvariantCulture) + Suffix;
 		bool changed = val != DefaultValue;
 		TextRenderer.DrawText(graphics, text, Ui.Body, top, changed ? current.Accent : current.TextMuted, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
@@ -226,7 +227,7 @@ public class ThemedSlider : Control, IThemeable
 		if (thumbX > t.Left)
 		{
 			using GraphicsPath path2 = GfxUtil.RoundedRect(new Rectangle(t.Left, t.Top, thumbX - t.Left, t.Height), t.Height / 2);
-			using SolidBrush brush2 = new SolidBrush(current.Accent);
+			using SolidBrush brush2 = new SolidBrush(accent);
 			graphics.FillPath(brush2, path2);
 		}
 		int r = Ui.S((dragging || hover) ? 8 : 7);
@@ -235,7 +236,7 @@ public class ThemedSlider : Control, IThemeable
 		{
 			graphics.FillEllipse(brush3, knob);
 		}
-		using Pen pen = new Pen(current.Accent, Ui.S(2f));
+		using Pen pen = new Pen(accent, Ui.S(2f));
 		graphics.DrawEllipse(pen, knob);
 	}
 

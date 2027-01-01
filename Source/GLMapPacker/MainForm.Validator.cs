@@ -109,7 +109,7 @@ public partial class MainForm
 
 	private readonly Dictionary<PbrCore.Slot, string> pvPaths = new Dictionary<PbrCore.Slot, string>();
 
-	private PbrCore.Settings pvSettings = new PbrCore.Settings();
+	private PbrCore.Settings pvSettings = Studio.NewValidatorSettings();
 
 	// The maps at preview size, unfixed.
 	private PbrCore.Working pvOriginal;
@@ -235,21 +235,21 @@ public partial class MainForm
 			ShowPbrSection();
 		};
 		pvCheckAlbedo = PbrCheck("BaseColor range (non-metal)", true);
-		pvAlbedoMin = PbrSlider("Min sRGB", 0.0, 100.0, 30.0, 0, "");
-		pvAlbedoMax = PbrSlider("Max sRGB", 200.0, 255.0, 240.0, 0, "");
+		pvAlbedoMin = PbrSlider("Min sRGB", 0.0, 100.0, pvSettings.AlbedoMin, 0, "");
+		pvAlbedoMax = PbrSlider("Max sRGB", 200.0, 255.0, pvSettings.AlbedoMax, 0, "");
 		pvCheckMetal = PbrCheck("Metal reflectance", true);
 		pvMetalThreshold = new SegmentedToggle
 		{
 			Options = new string[2] { "60–100%", "70–100%" }
 		};
-		pvMetalThreshold.SelectedIndex = 1;
+		pvMetalThreshold.SelectedIndex = pvSettings.MetalMinPercent < 65f ? 0 : 1;
 		pvMetalThreshold.SelectedIndexChanged += delegate
 		{
 			PbrControlsChanged();
 		};
 		pvCheckRough = PbrCheck("Roughness range", true);
-		pvRoughMin = PbrSlider("Min", 0.0, 0.5, 0.05, 2, "");
-		pvRoughMax = PbrSlider("Max", 0.5, 1.0, 1.0, 2, "");
+		pvRoughMin = PbrSlider("Min", 0.0, 0.5, Math.Round(pvSettings.RoughMin, 2), 2, "");
+		pvRoughMax = PbrSlider("Max", 0.5, 1.0, Math.Round(pvSettings.RoughMax, 2), 2, "");
 		pvShowWarnings = PbrCheck("Show warnings", true);
 		pvAnimate = PbrCheck("Animated warning stripes", !Settings.ReduceMotion);
 		pvChecksPanel = PbrPanel(pvCheckAlbedo, pvAlbedoMin, pvAlbedoMax, pvCheckMetal, pvMetalThreshold, pvCheckRough, pvRoughMin, pvRoughMax, pvShowWarnings, pvAnimate);
@@ -516,7 +516,7 @@ public partial class MainForm
 			pvBoxes[slot].Invalidate();
 			if (img.SourceBitDepth >= 16)
 			{
-				pvBitToggle.SelectedIndex = 1;
+				pvBitToggle.SelectedIndex = Studio.IsLocked("textures.png16") ? pvBitToggle.SelectedIndex : 1;
 			}
 			RebuildPbrWorking();
 		}

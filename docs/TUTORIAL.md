@@ -122,6 +122,10 @@ The gear, top right. Six themes and interface scaling, your default formats and 
 
 ---
 
+## Studio setup
+
+To share one setup with a team, lock options for artists or add your own engine to the Injector, see [Studio setup](STUDIO.md).
+
 ## A worked example
 
 **Turn a folder of raw maps into game-ready ORM textures, resized to 2K.**
