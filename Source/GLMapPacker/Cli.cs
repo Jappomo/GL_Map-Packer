@@ -16,7 +16,7 @@ public static class Cli
 
 	public static readonly string[] Commands =
 	{
-		"version", "convert", "merge", "transfer", "batch", "inject", "studio", "validate", "pack", "unpack",
+		"version", "convert", "merge", "transfer", "optimize", "batch", "inject", "studio", "validate", "pack", "unpack",
 		"resize", "upscale", "tile", "fill-alpha", "adjust", "atlas"
 	};
 
@@ -44,6 +44,7 @@ public static class Cli
 				"convert" => Convert(a),
 				"merge" => Merge(a),
 				"transfer" => Transfer(a),
+				"optimize" => Optimize(a),
 				"batch" => Batch(a),
 				"inject" => Inject(a),
 				"studio" => StudioStatus(),
@@ -256,6 +257,36 @@ public static class Cli
 			["command"] = "transfer", ["resolution"] = result.Resolution, ["texture_sets"] = result.Sets.Count,
 			["coverage_pct"] = Round(result.Coverage * 100), ["warnings"] = result.Warnings,
 			["outputs"] = files.Select(Full).ToList(),
+		});
+	}
+
+	private static int Optimize(Args a)
+	{
+		string input = a.Req("in");
+		string output = a.Str("out", null) ?? OptimizeCore.DefaultOutput(input);
+		if (!output.EndsWith(".glb", StringComparison.OrdinalIgnoreCase)) throw new UsageError("--out must be a .glb file.");
+		string format = a.Str("format", "jpeg").ToLowerInvariant();
+		if (format != "jpeg" && format != "keep") throw new UsageError("--format must be jpeg or keep.");
+		OptimizeCore.Options opt = new OptimizeCore.Options
+		{
+			MaxSize = a.Int("max-size", 2048), Jpeg = format == "jpeg", Quality = a.Int("quality", 85), DataQuality = a.Int("data-quality", 88)
+		};
+		if (opt.MaxSize < 0) throw new UsageError("--max-size is in pixels; 0 keeps the size.");
+		if (opt.Quality < 1 || opt.Quality > 100 || opt.DataQuality < 1 || opt.DataQuality > 100) throw new UsageError("--quality and --data-quality go from 1 to 100.");
+		OptimizeCore.Model model = OptimizeCore.Load(input);
+		foreach (OptimizeCore.Texture t in model.Textures) OptimizeCore.Process(t, opt);
+		OptimizeCore.Save(model, output);
+		return Ok(new Dictionary<string, object>
+		{
+			["command"] = "optimize", ["bytes_before"] = model.FileSize, ["bytes_after"] = new FileInfo(output).Length,
+			["video_memory_before"] = model.Textures.Sum(t => t.OldVideoMemory), ["video_memory_after"] = model.Textures.Sum(t => t.VideoMemory),
+			["textures"] = model.Textures.Select(t => (object)new Dictionary<string, object>
+			{
+				["name"] = t.Name, ["use"] = t.Role.ToString().ToLowerInvariant(), ["changed"] = t.Changes,
+				["bytes_before"] = t.Data.Length, ["bytes_after"] = t.Bytes, ["width"] = t.Changes ? t.NewWidth : t.Width, ["height"] = t.Changes ? t.NewHeight : t.Height,
+				["note"] = t.Kept ?? t.Note,
+			}).ToList(),
+			["outputs"] = new List<object> { Full(output) },
 		});
 	}
 
@@ -661,6 +692,7 @@ public static class Cli
 			+ "  convert   --mode <m> --in <f> --out <f> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]\n"
 			+ "            modes: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao\n"
 			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--name M_Name] [--no-textures] [--no-model] [--bits 8|16]\n"
+			+ "  optimize  --in <glb | gltf> [--out <glb>] [--max-size 2048] [--format jpeg|keep] [--quality 85] [--data-quality 88]\n"
 			+ "  transfer  --source <f> --dest <f> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--custom \"Name=f;Name=f\"] [--material name]\n"
 			+ "            [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]\n"
 			+ "  batch     --stack <file or studio stack> --dir <folder> [--out <dir>] [--recurse] [--dry-run] [--allow-source-changes]\n"

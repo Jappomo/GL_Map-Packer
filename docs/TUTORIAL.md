@@ -3,7 +3,7 @@
 A short guide to each tab: what it does and how to use it. Nothing to install, just run `GLMapPacker.exe`.
 
 - [The basics](#the-basics)
-- [Pack](#pack) · [Unpack](#unpack) · [Convert](#convert) · [Atlas](#atlas) · [Mesh: Merge](#merge) · [Mesh: Transfer](#transfer)
+- [Pack](#pack) · [Unpack](#unpack) · [Convert](#convert) · [Atlas](#atlas) · [Mesh: Merge](#merge) · [Mesh: Transfer](#transfer) · [Mesh: Optimize](#optimize)
 - [Validator](#validator) · [Utility](#utility) · [Renamer](#renamer) · [Batch](#batch) · [Injector](#injector)
 - [Settings](#settings) · [A worked example](#a-worked-example)
 
@@ -83,6 +83,21 @@ In the **Mesh** tab, set **Operation** to **Transfer textures** to move textures
 3. Press **Transfer**, look through the maps in **Result**, then **Export**. You get the textures, plus the destination model wearing them.
 
 Both models must be in the same place and pose. If only the units or position differ, use **Fit to source**. Red areas in the preview found no source surface nearby: raise **Search distance**. Normal maps are converted to the new UVs, not just copied; set **OpenGL / DirectX** to match yours.
+
+## Optimize
+
+![Optimize](images/optimize.png)
+
+In the **Mesh** tab, set **Operation** to **Optimize textures** to make a GLB smaller by shrinking the textures inside it. It suits web pages and games that load GLB files directly. Unreal and Unity compress textures on import, so they rarely need it.
+
+1. Drop a GLB or glTF. Every texture inside is listed with its size now and after.
+2. Pick a **Maximum size** and a **Format**. Color maps and normal maps or masks have their own **JPEG quality**. Textures with transparency stay PNG.
+3. Click a texture to compare before and after. Untick the ones to leave alone.
+4. Press **Export GLB**. It writes `<name>_Optimized.glb` next to the original, which is never changed.
+
+Only the textures change. Geometry, materials, rigs, animations and names stay as they are. A smaller format makes the file smaller; only a smaller **size** also lowers the video memory it needs. WebP and KTX2 textures are kept as they are.
+
+For loose texture files, use [Batch](#batch).
 
 ## Validator
 

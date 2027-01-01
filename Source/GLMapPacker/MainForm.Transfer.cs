@@ -16,8 +16,20 @@ public partial class MainForm
 
 	private const string ModelFilter = "Models|*.obj;*.gltf;*.glb|All files|*.*";
 
-	// The operation picker tops the left card of both layouts; the two show the same choice.
-	private static readonly string[] MeshOperations = { "Merge materials", "Transfer textures" };
+	// The operation picker tops the left card of every layout; they all show the same choice. A studio can hide
+	// operations, so a picker holds only the visible ones.
+	private static readonly string[] MeshOperations = { "Merge materials", "Transfer textures", "Optimize textures" };
+
+	private static readonly string[] MeshHideKeys = { "mesh.merge", "mesh.transfer", "mesh.optimize" };
+
+	private static int[] VisibleOperations()
+	{
+		int[] all = Enumerable.Range(0, MeshOperations.Length).ToArray();
+		int[] visible = all.Where(i => !Studio.IsHidden(MeshHideKeys[i])).ToArray();
+		return visible.Length > 0 ? visible : all;
+	}
+
+	private static bool MeshHasChoice => VisibleOperations().Length > 1;
 	private Label mgCapOp;
 	private ThemedComboBox mgOpCombo;
 	private Label tfCapOp;
@@ -160,28 +172,29 @@ public partial class MainForm
 		pageMerge.Controls.Add(tfSourceCard);
 		pageMerge.Controls.Add(tfDestCard);
 		pageMerge.Controls.Add(tfPreviewCard);
-		SetMeshOperation(0);
+		BuildOptimizePage();
+		SetMeshOperation(VisibleOperations()[0]);
 		ShowTransferSlots();
 	}
 
 	private ThemedComboBox MeshOperationCombo()
 	{
 		ThemedComboBox combo = new ThemedComboBox();
-		combo.Items.AddRange(MeshOperations.Cast<object>().ToArray());
+		combo.Items.AddRange(VisibleOperations().Select(i => (object)MeshOperations[i]).ToArray());
 		combo.SelectedIndex = 0;
-		combo.SelectedIndexChanged += delegate { SetMeshOperation(combo.SelectedIndex); };
+		combo.SelectedIndexChanged += delegate { SetMeshOperation(VisibleOperations()[combo.SelectedIndex]); };
 		return combo;
 	}
 
 	private void SetMeshOperation(int index)
 	{
-		// Setting the same index again raises no event, so the two pickers settle at once.
-		mgOpCombo.SelectedIndex = tfOpCombo.SelectedIndex = index;
-		bool transfer = index == 1;
+		// Setting the same index again raises no event, so the pickers settle at once.
+		mgOpCombo.SelectedIndex = tfOpCombo.SelectedIndex = opOpCombo.SelectedIndex = Math.Max(0, Array.IndexOf(VisibleOperations(), index));
 		Redraw.Once(pageMerge, delegate
 		{
-			mgModelCard.Visible = mgMatCard.Visible = mgPreviewCard.Visible = !transfer;
-			tfSourceCard.Visible = tfDestCard.Visible = tfPreviewCard.Visible = transfer;
+			mgModelCard.Visible = mgMatCard.Visible = mgPreviewCard.Visible = index == 0;
+			tfSourceCard.Visible = tfDestCard.Visible = tfPreviewCard.Visible = index == 1;
+			opModelCard.Visible = opListCard.Visible = opPreviewCard.Visible = index == 2;
 		});
 	}
 

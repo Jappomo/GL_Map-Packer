@@ -199,6 +199,7 @@ public partial class MainForm
 		int pad = TitledCard.Pad;
 
 		LayoutTransferPage(leftW, midW, rightW, gap, h);
+		LayoutOptimizePage(leftW, midW, rightW, gap, h);
 
 		mgModelCard.Location = new Point(0, 0);
 		mgModelCard.Size = new Size(leftW, h);

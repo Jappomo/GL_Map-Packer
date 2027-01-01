@@ -306,7 +306,7 @@ public static partial class ModelLoaders
 		return list.ToArray();
 	}
 
-	private static void ReadGlb(string path, out string json, out byte[] bin)
+	internal static void ReadGlb(string path, out string json, out byte[] bin)
 	{
 		byte[] data = File.ReadAllBytes(path);
 		if (BitConverter.ToUInt32(data, 0) != 0x46546C67u)

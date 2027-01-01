@@ -48,6 +48,9 @@ Load an OBJ or glTF/GLB model with several materials on one UV channel, and bake
 **Transfer**
 Move every texture from one model to another with different UVs or topology: a new unwrap, a retopologised mesh, a LOD. Load both, press Transfer, check each map and export the textures and the model. Normal maps are converted to the new UVs, not just copied.
 
+**Optimize**
+Make a GLB smaller by shrinking the textures inside it. See the new size of each one, compare before and after, and export. Geometry, rigs and animations stay untouched.
+
 **Utility & Renamer**
 Tiling, resize, upscale ×2 or ×4 (Lanczos or smooth), fill alpha, flips and invert. Rename whole folders with search and replace, prefixes, suffixes and numbering.
 

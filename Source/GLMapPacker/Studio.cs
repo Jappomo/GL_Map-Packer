@@ -28,7 +28,7 @@ public static class Studio
 
 	public static readonly string[] Sections = { "Appearance", "Textures", "Naming", "Files", "Injector", "Studio", "Automation", "About" };
 
-	private static readonly string[] ExtraHides = { "mesh.merge", "mesh.transfer", "injector.maya", "injector.blender" };
+	private static readonly string[] ExtraHides = { "mesh.merge", "mesh.transfer", "mesh.optimize", "injector.maya", "injector.blender" };
 
 	private static readonly string[] Keys = { "studio", "settings", "customMaps", "packPresets", "validator", "stacks", "injectors", "lock", "hide" };
 

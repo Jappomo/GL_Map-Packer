@@ -14,9 +14,10 @@ public static class PngIO
 
 	// Returns an RGBA float image, or null for PNG variants this reader does not handle
 	// (palette, sub-8-bit, interlaced), so the caller can fall back to GDI+.
-	public static FloatImage Read(string path)
+	public static FloatImage Read(string path) => Read(File.ReadAllBytes(path));
+
+	public static FloatImage Read(byte[] file)
 	{
-		byte[] file = File.ReadAllBytes(path);
 		if (file.Length < 8)
 		{
 			return null;
@@ -139,8 +140,20 @@ public static class PngIO
 		WriteRows(path, img.Width, img.Height, img.Channels, sixteenBit, (y, row) => Array.Copy(img.Data, (long)y * rowLen, row, 0, rowLen));
 	}
 
+	public static void Write(Stream stream, FloatImage img, bool sixteenBit)
+	{
+		int rowLen = img.Width * img.Channels;
+		WriteRows(stream, img.Width, img.Height, img.Channels, sixteenBit, (y, row) => Array.Copy(img.Data, (long)y * rowLen, row, 0, rowLen));
+	}
+
 	// Streams the image a row at a time: fillRow(y, row) fills `row` with width * channels values 0..1.
 	public static void WriteRows(string path, int width, int height, int channels, bool sixteenBit, Action<int, float[]> fillRow)
+	{
+		using FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write);
+		WriteRows(fs, width, height, channels, sixteenBit, fillRow);
+	}
+
+	private static void WriteRows(Stream fs, int width, int height, int channels, bool sixteenBit, Action<int, float[]> fillRow)
 	{
 		int colorType = channels switch
 		{
@@ -153,7 +166,6 @@ public static class PngIO
 		int bpp = channels * bytesPerSample;
 		int rowBytes = width * bpp;
 		float[] values = new float[width * channels];
-		using FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write);
 		fs.Write(Signature, 0, Signature.Length);
 		byte[] ihdr = new byte[13];
 		WriteInt32BE(ihdr, 0, width);

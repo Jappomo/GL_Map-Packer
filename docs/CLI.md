@@ -19,6 +19,7 @@ GLMapPacker.exe help
 | `inject` | Write a material preset for Maya, Blender or a studio's own target. |
 | `studio` | Check the studio file and list what it provides. |
 | `validate` | Check a PBR set; optionally write auto-corrected maps. |
+| `optimize` | Shrink the textures inside a GLB or glTF. |
 | `pack` / `unpack` | Pack channels into one texture / split them out. |
 | `resize` / `upscale` / `tile` / `fill-alpha` | Size and alpha edits. |
 | `adjust` | Flip green (OpenGL/DirectX), flip, invert. |
@@ -35,6 +36,12 @@ Modes: `normal-to-height`, `height-to-normal`, `height-to-ao`, `color-to-luminan
 GLMapPacker.exe transfer --source <file> --dest <file> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--custom "Name=f;Name=f"] [--material name] [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]
 ```
 Both models must be in the same place, size and pose (`--fit` handles different units or positions), and the destination needs UVs. A GLB source brings its own textures; the map options add or replace them, for every source material or only `--material`. `coverage_pct` in the result is how much of the destination found a source surface, and `warnings` says what to check.
+
+### optimize
+```bat
+GLMapPacker.exe optimize --in <file.glb | file.gltf> [--out <file.glb>] [--max-size 2048] [--format jpeg|keep] [--quality 85] [--data-quality 88]
+```
+Writes `<name>_Optimized.glb` unless `--out` says otherwise, and never replaces the source. `--max-size 0` keeps the size. `--data-quality` is for normal maps and masks. Textures with transparency stay PNG, and only the textures change.
 
 ### batch
 ```bat

@@ -96,7 +96,7 @@ Batch stacks saved with **Save stack**: files, or folders of them. They appear i
 `hide` takes:
 
 - `tab.Pack`, `tab.Unpack`, `tab.Convert`, `tab.Atlas`, `tab.Mesh`, `tab.Validator`, `tab.Utility`, `tab.Renamer`, `tab.Batch`, `tab.Injector`
-- `mesh.merge`, `mesh.transfer`
+- `mesh.merge`, `mesh.transfer`, `mesh.optimize`
 - `injector.maya`, `injector.blender`
 - `settings.Appearance`, `settings.Textures`, `settings.Naming`, `settings.Files`, `settings.Injector`, `settings.Studio`, `settings.Automation`, `settings.About`
 

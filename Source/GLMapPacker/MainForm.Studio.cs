@@ -127,14 +127,11 @@ public partial class MainForm
 		}
 		if (!MeshHasChoice)
 		{
-			SetMeshOperation(Studio.IsHidden("mesh.merge") ? 1 : 0);
-			mgOpCombo.Visible = tfOpCombo.Visible = mgCapOp.Visible = tfCapOp.Visible = false;
+			SetMeshOperation(VisibleOperations()[0]);
+			mgOpCombo.Visible = tfOpCombo.Visible = opOpCombo.Visible = mgCapOp.Visible = tfCapOp.Visible = opCapOp.Visible = false;
 		}
 		tabs.Width = tabs.PreferredWidth;
 	}
-
-	// False when the studio hides Merge or Transfer: the picker then goes too.
-	private static bool MeshHasChoice => Studio.IsHidden("mesh.merge") == Studio.IsHidden("mesh.transfer");
 
 	// A mistake in the studio file shouldn't pass unnoticed, but only the first lines fit a message.
 	private void ReportStudio()
