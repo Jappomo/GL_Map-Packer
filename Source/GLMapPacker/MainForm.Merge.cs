@@ -39,6 +39,7 @@ public partial class MainForm
 	private LabeledField mgNameField;
 	private readonly Dictionary<Settings.MapKind, FileDropBox> mgSlots = new Dictionary<Settings.MapKind, FileDropBox>();
 	private Label mgSlotHint;
+	private SlotList mgSlotList;
 
 	private PreviewBox mgPreview;
 	private Label mgOverlapStatus;
@@ -117,7 +118,8 @@ public partial class MainForm
 		mgMatCard = Card("Materials");
 		mgListPanel = new Panel { AutoScroll = true };
 		mgTexCaption = new Label { AutoSize = false, Font = Ui.Strong, Text = "Textures" };
-		foreach (Settings.MapKind k in MergeSlots)
+		mgSlotList = new SlotList();
+		foreach (Settings.MapKind k in MeshSlots)
 		{
 			FileDropBox box = new FileDropBox
 			{
@@ -130,9 +132,9 @@ public partial class MainForm
 			box.FileChanged += delegate { OnMergeSlotChanged(kind, box.FilePath); };
 			box.MultipleDropped += AutoFillMergeSlots;
 			mgSlots[k] = box;
-			mgMatCard.Controls.Add(box);
+			mgSlotList.Controls.Add(box);
 		}
-		int capW = mgSlots.Values.Max(b => TextRenderer.MeasureText(b.Caption, Ui.Label).Width) + Ui.S(18);
+		int capW = MergeSlots.Select(k => mgSlots[k]).Max(b => TextRenderer.MeasureText(b.Caption, Ui.Label).Width) + Ui.S(18);
 		foreach (FileDropBox b in mgSlots.Values)
 		{
 			b.CaptionWidth = Math.Max(b.CaptionWidth, capW);
@@ -148,6 +150,7 @@ public partial class MainForm
 				AutoFillMergeSlots(files);
 			}
 		};
+		mgMatCard.Controls.Add(mgSlotList);
 		mgMatCard.Controls.Add(mgListPanel);
 		mgNameField = new LabeledField("Merged material name") { Placeholder = "First ticked material" };
 		mgMatCard.Controls.Add(mgNameField);
@@ -175,6 +178,7 @@ public partial class MainForm
 		Settings.MapKind.Roughness => "Roughness",
 		Settings.MapKind.Metallic => "Metallic",
 		Settings.MapKind.AO => "AO",
+		_ when CustomMaps.Is(k) => CustomMaps.Name(k),
 		_ => "Height",
 	};
 
@@ -230,17 +234,29 @@ public partial class MainForm
 		// The list gives up height first when the window is short.
 		int below = mgNameField.Height + Ui.S(8 + 12 + 22 + 6 + 40) + MergeSlots.Length * Ui.S(48) + pad;
 		int listH = Math.Max(Ui.S(84), Math.Min(Ui.S(200), h - my - below));
+		if (CustomMaps.Active.Any() && mgModel != null)
+		{
+			// A short list leaves its spare height to the slots.
+			listH = Math.Min(listH, Math.Max(Ui.S(72), mgModel.Materials.Count * Ui.S(36)));
+		}
 		mgListPanel.Location = new Point(mx, my); mgListPanel.Size = new Size(mcw, listH);
 		mgNameField.Location = new Point(mx, mgListPanel.Bottom + Ui.S(8));
 		mgNameField.Width = mcw;
 		my = mgNameField.Bottom + Ui.S(12);
 		mgTexCaption.Location = new Point(mx, my); mgTexCaption.Size = new Size(mcw, Ui.S(22)); my = mgTexCaption.Bottom + Ui.S(6);
-		foreach (Settings.MapKind k in MergeSlots)
+		foreach (FileDropBox box in mgSlots.Values)
 		{
-			mgSlots[k].Location = new Point(mx, my);
-			mgSlots[k].Size = new Size(mcw, Ui.S(40));
-			my = mgSlots[k].Bottom + Ui.S(8);
+			box.Height = Ui.S(40);
 		}
+		// Room for the six standard slots at least; with more, all of the card's height is used.
+		int slotsH = MergeSlots.Length * Ui.S(48) - Ui.S(8);
+		if (CustomMaps.Active.Any())
+		{
+			slotsH = Math.Max(slotsH, h - pad - Ui.S(48) - my);
+		}
+		mgSlotList.Bounds = new Rectangle(mx, my, mcw, slotsH);
+		ArrangeMergeSlots();
+		my = mgSlotList.Bottom + Ui.S(8);
 		mgSlotHint.Location = new Point(mx, my); mgSlotHint.Size = new Size(mcw, Ui.S(40));
 		LayoutMergeRows();
 
@@ -281,6 +297,7 @@ public partial class MainForm
 			+ mgModel.TriCount.ToString("N0") + " tris\n" + mgModel.Materials.Count + " material(s), 1 UV channel";
 		mgCombineBtn.Enabled = true;
 		RebuildMergeRows();
+		LayoutMergePage();
 		ShowMergeSlots();
 		UpdateMergePreview();
 	}
@@ -370,17 +387,17 @@ public partial class MainForm
 		ShowMergeSlots();
 	}
 
-	private static string MergeRowText(ModelMesh.Material mat) => mat.Name + "   (" + mat.Maps.Count + "/6 maps)";
+	private static string MergeRowText(ModelMesh.Material mat) => mat.Name + "   (" + mat.Maps.Count + "/" + MergeCore.OutputMaps.Length + " maps)";
 
 	private void ShowMergeSlots()
 	{
 		bool show = mgModel != null && mgSelected >= 0 && mgSelected < mgModel.Materials.Count;
 		mgTexCaption.Text = show ? "Textures for " + mgModel.Materials[mgSelected].Name : "Textures";
 		mgSlotHint.Visible = show;
-		foreach (Settings.MapKind k in MergeSlots)
+		ArrangeMergeSlots();
+		foreach (Settings.MapKind k in MeshSlots)
 		{
 			FileDropBox box = mgSlots[k];
-			box.Visible = show;
 			if (show)
 			{
 				mgModel.Materials[mgSelected].Maps.TryGetValue(k, out string p);
@@ -390,6 +407,12 @@ public partial class MainForm
 	}
 
 	// Puts each dropped texture in the selected material's slot its suffix names (Settings > Naming).
+	private void ArrangeMergeSlots()
+	{
+		bool show = mgModel != null && mgSelected >= 0 && mgSelected < mgModel.Materials.Count;
+		mgSlotList.Arrange(SlotItems(show ? ShownMeshSlots.Select(k => mgSlots[k]) : Enumerable.Empty<Control>(), Ui.S(8)));
+	}
+
 	private void AutoFillMergeSlots(string[] files)
 	{
 		if (mgModel == null || mgSelected < 0)
@@ -421,6 +444,7 @@ public partial class MainForm
 				AtlasCore.Map.Metallic => Settings.MapKind.Metallic,
 				AtlasCore.Map.AO => Settings.MapKind.AO,
 				AtlasCore.Map.Height => Settings.MapKind.Height,
+				_ when map >= AtlasCore.Map.User0 => AtlasCore.KindOf(map),
 				_ => (Settings.MapKind?)null,
 			};
 			if (kind == null || found.ContainsKey(kind.Value))

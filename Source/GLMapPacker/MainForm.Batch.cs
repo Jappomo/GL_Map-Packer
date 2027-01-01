@@ -900,6 +900,32 @@ public partial class MainForm
 
 		public int Offset;
 
+		// Dragging or clicking the bar asks for a new offset.
+		public event Action<int> Scrolled;
+
+		protected override void OnMouseDown(MouseEventArgs e)
+		{
+			base.OnMouseDown(e);
+			Drag(e);
+		}
+
+		protected override void OnMouseMove(MouseEventArgs e)
+		{
+			base.OnMouseMove(e);
+			if (e.Button == MouseButtons.Left)
+			{
+				Drag(e);
+			}
+		}
+
+		private void Drag(MouseEventArgs e)
+		{
+			if (Scrolled != null && Height > 0)
+			{
+				Scrolled((int)((long)e.Y * Content / Height) - View / 2);
+			}
+		}
+
 		public ThinScrollBar()
 		{
 			SetStyle(ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, value: true);

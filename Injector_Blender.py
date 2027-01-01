@@ -122,14 +122,14 @@ def _load_image(path):
     return bpy.data.images.load(path, check_existing=True)
 
 
-def _image_node(nodes, image, key, location):
+def _image_node(nodes, image, key, location, space=None):
     node = nodes.new("ShaderNodeTexImage")
     node.image = image
     node.label = LABELS.get(key, key.capitalize())
     node.name = "GL_" + key
     node.location = location
     try:
-        image.colorspace_settings.name = "Non-Color" if key in NON_COLOR else "sRGB"
+        image.colorspace_settings.name = "Non-Color" if key in NON_COLOR or space == "Raw" else "sRGB"
     except TypeError:
         pass  # colour space not present in this OCIO config
     return node
@@ -175,11 +175,14 @@ def build_material(preset, multiply_ao=True):
             images[key] = img
 
     order = ["albedo", "orm", "ao", "roughness", "metallic", "normal", "opacity", "emission"]
+    # Map types a studio adds in the app come in as image nodes, not connected.
+    custom = preset.get("customMaps") or {}
+    order += [key for key in custom if key not in order]
     y = 360
     tex = {}
     for key in order:
         if key in images:
-            tex[key] = _image_node(nodes, images[key], key, (-700, y))
+            tex[key] = _image_node(nodes, images[key], key, (-700, y), custom.get(key))
             y -= 300
 
     # Packed ORM: split the channels. Separate maps, if also present, win.

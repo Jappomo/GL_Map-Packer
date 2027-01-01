@@ -189,7 +189,8 @@ public static class TransferCore
 		for (int k = 0; k < nk; k++)
 		{
 			int ch = MergeCore.Channels(kinds[k]);
-			output[k] = new FloatImage(res, res, ch) { SourceBitDepth = maps.Bits[k] };
+			output[k] = MergeCore.Blank(kinds[k], res);
+			output[k].SourceBitDepth = maps.Bits[k];
 			offset[k + 1] = offset[k] + ch;
 		}
 		bool[] filled = new bool[res * res];

@@ -28,10 +28,13 @@ public static class Settings
 		ORM,
 		Height,
 		Emission,
-		Opacity
+		Opacity,
+		// The studio's own maps; see CustomMaps.
+		User0, User1, User2, User3, User4, User5, User6, User7
 	}
 
-	public static readonly MapKind[] MapKinds = (MapKind[])Enum.GetValues(typeof(MapKind));
+	// The built-in ones.
+	public static readonly MapKind[] MapKinds = ((MapKind[])Enum.GetValues(typeof(MapKind))).Where(k => k < MapKind.User0).ToArray();
 
 	public static readonly int[] ScaleOptions = new int[7] { 0, 75, 100, 125, 150, 175, 200 };
 
@@ -151,6 +154,10 @@ public static class Settings
 
 	public static string KindLabel(MapKind k)
 	{
+		if (CustomMaps.Is(k))
+		{
+			return CustomMaps.Name(k);
+		}
 		return k switch
 		{
 			MapKind.AO => "Ambient Occlusion",
@@ -162,6 +169,10 @@ public static class Settings
 	// "_BaseColor, _Albedo" -> ["_BaseColor", "_Albedo"], in the order typed.
 	public static string[] SuffixList(MapKind k)
 	{
+		if (CustomMaps.Is(k))
+		{
+			return CustomMaps.Suffixes(k);
+		}
 		Suffixes.TryGetValue(k, out var text);
 		string[] list = (text ?? "").Split(new char[2] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToArray();
 		return list.Length > 0 ? list : DefaultSuffixes()[k].Split(',').Select(s => s.Trim()).ToArray();
@@ -209,6 +220,7 @@ public static class Settings
 		TexturePrefix = "T_";
 		MaterialPrefix = "M_";
 		ResetSuffixValues();
+		CustomMaps.Reset();
 		RawFolder = "RAW";
 		DeletePermanently = false;
 		ConfirmOverwrite = true;
@@ -300,7 +312,7 @@ public static class Settings
 		return ok;
 	}
 
-	private static void Apply(Dictionary<string, string> d)
+	internal static void Apply(Dictionary<string, string> d)
 	{
 		Mode = EnumOf(d, "theme.mode", Mode);
 		LightTheme = Str(d, "theme.light", LightTheme);
@@ -324,6 +336,13 @@ public static class Settings
 		foreach (MapKind k in MapKinds)
 		{
 			Suffixes[k] = Str(d, "naming.suffix." + k, Suffixes[k]);
+		}
+		for (int i = 0; i < CustomMaps.Count; i++)
+		{
+			CustomMaps.Slot c = CustomMaps.Slots[i];
+			c.Name = Str(d, "naming.user" + i + ".name", c.Name);
+			c.Suffix = Str(d, "naming.user" + i + ".suffix", c.Suffix);
+			c.Color = Bool(d, "naming.user" + i + ".color", c.Color);
 		}
 		RawFolder = Str(d, "files.rawFolder", RawFolder);
 		DeletePermanently = Bool(d, "files.deletePermanently", DeletePermanently);
@@ -358,6 +377,12 @@ public static class Settings
 		foreach (MapKind k in MapKinds)
 		{
 			v.Add(P("naming.suffix." + k, Suffixes[k]));
+		}
+		for (int i = 0; i < CustomMaps.Count; i++)
+		{
+			v.Add(P("naming.user" + i + ".name", CustomMaps.Slots[i].Name));
+			v.Add(P("naming.user" + i + ".suffix", CustomMaps.Slots[i].Suffix));
+			v.Add(P("naming.user" + i + ".color", CustomMaps.Slots[i].Color));
 		}
 		v.Add(P("files.rawFolder", RawFolder));
 		v.Add(P("files.deletePermanently", DeletePermanently));

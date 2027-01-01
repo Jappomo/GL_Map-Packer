@@ -27,7 +27,7 @@ public static class MergeExport
 		foreach (KeyValuePair<Settings.MapKind, FloatImage> kv in result.Maps)
 		{
 			string file = baseName + "_" + SuffixFor(kv.Key) + ".png";
-			PngIO.Write(Path.Combine(dir, file), kv.Value, sixteenBit);
+			PngIO.Write(Path.Combine(dir, file), CustomMaps.Is(kv.Key) ? CustomMaps.Compact(kv.Value) : kv.Value, sixteenBit);
 			written[kv.Key] = file;
 		}
 		return written;

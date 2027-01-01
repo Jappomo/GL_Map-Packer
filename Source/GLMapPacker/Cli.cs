@@ -212,7 +212,7 @@ public static class Cli
 		{
 			throw new UsageError("No material '" + only + "'. The source has: " + string.Join(", ", source.Materials.Select(m => m.Name)) + ".");
 		}
-		foreach (Settings.MapKind k in MergeCore.OutputMaps)
+		foreach (Settings.MapKind k in MergeCore.OutputMaps.Where(k => !CustomMaps.Is(k)))
 		{
 			string path = a.Str(k.ToString().ToLowerInvariant(), null);
 			if (path == null) continue;
@@ -220,6 +220,13 @@ public static class Cli
 			foreach (ModelMesh.Material m in source.Materials.Where(m => only == null || m.Name == only))
 			{
 				m.Maps[k] = path;
+			}
+		}
+		foreach (KeyValuePair<Settings.MapKind, string> c in CustomFiles(a))
+		{
+			foreach (ModelMesh.Material m in source.Materials.Where(m => only == null || m.Name == only))
+			{
+				m.Maps[c.Key] = c.Value;
 			}
 		}
 		if (TransferCore.Kinds(source).Count == 0)
@@ -323,7 +330,11 @@ public static class Cli
 			throw new UsageError("No shader '" + shaderName + "'. " + target.Name + " has: " + string.Join(", ", target.Shaders.Select(s => s.Key)) + ".");
 		}
 		Dictionary<MapType, string> maps = new Dictionary<MapType, string>();
-		foreach (MapType m in (MapType[])Enum.GetValues(typeof(MapType)))
+		foreach (KeyValuePair<Settings.MapKind, string> c in CustomFiles(a))
+		{
+			maps[MapType.User0 + (c.Key - Settings.MapKind.User0)] = Full(c.Value);
+		}
+		foreach (MapType m in MaterialPreset.Slots.Where(m => !MaterialPreset.IsCustom(m)))
 		{
 			string path = a.Str(MaterialPreset.Key(m), null);
 			if (path == null) continue;
@@ -332,7 +343,7 @@ public static class Cli
 		}
 		if (maps.Count == 0)
 		{
-			throw new UsageError("Pass at least one map: " + string.Join(", ", ((MapType[])Enum.GetValues(typeof(MapType))).Select(m => "--" + MaterialPreset.Key(m))) + ".");
+			throw new UsageError("Pass at least one map: " + string.Join(", ", MaterialPreset.Slots.Where(m => !MaterialPreset.IsCustom(m)).Select(m => "--" + MaterialPreset.Key(m))) + ", --custom.");
 		}
 		string material = a.Str("material", null) ?? MaterialPreset.DeriveMaterialName(maps);
 		string orm = null;
@@ -367,7 +378,8 @@ public static class Cli
 		{
 			["command"] = "studio", ["active"] = Studio.Active, ["name"] = Studio.Active ? Studio.Name : null, ["file"] = Studio.SourcePath,
 			["problem"] = Studio.Problem, ["notes"] = Studio.Notes.Cast<object>().ToList(),
-			["settings"] = Studio.SettingValues.Keys.Cast<object>().ToList(),
+			["settings"] = Studio.SettingValues.Keys.Where(k => !k.StartsWith("naming.user")).Cast<object>().ToList(),
+			["custom_maps"] = CustomMaps.Active.Select(k => (object)(CustomMaps.Name(k) + ": " + string.Join(", ", CustomMaps.Suffixes(k)))).ToList(),
 			["pack_presets"] = Studio.PackPresets.Select(p => (object)p.Name).ToList(),
 			["stacks"] = Studio.Stacks.Select(s => (object)s.Name).ToList(),
 			["injectors"] = Studio.Injectors.Select(i => (object)i.Name).ToList(),
@@ -549,6 +561,26 @@ public static class Cli
 		return Ok(new Dictionary<string, object> { ["command"] = "atlas", ["materials"] = entries.Count, ["outputs"] = outputs });
 	}
 
+	// --custom "Wetness=wet.png;Layers=layers.png": files for the studio's own map types.
+	private static List<KeyValuePair<Settings.MapKind, string>> CustomFiles(Args a)
+	{
+		List<KeyValuePair<Settings.MapKind, string>> list = new List<KeyValuePair<Settings.MapKind, string>>();
+		foreach (string part in a.Str("custom", "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+		{
+			int eq = part.IndexOf('=');
+			string name = eq > 0 ? part.Substring(0, eq).Trim() : part.Trim();
+			Settings.MapKind? k = CustomMaps.Find(name);
+			if (eq <= 0 || k == null || !CustomMaps.InUse(k.Value))
+			{
+				throw new UsageError("--custom takes \"Name=file;Name=file\". " + (CustomMaps.Active.Any() ? "The custom maps are: " + string.Join(", ", CustomMaps.Active.Select(CustomMaps.Name)) + "." : "No custom maps are set up (Settings > Naming, or customMaps in the studio file)."));
+			}
+			string file = part.Substring(eq + 1).Trim();
+			if (!File.Exists(file)) throw new UsageError("Texture not found: " + file);
+			list.Add(new KeyValuePair<Settings.MapKind, string>(k.Value, file));
+		}
+		return list;
+	}
+
 	// ---- helpers --------------------------------------------------------------
 
 	private static int WriteAndReport(string cmd, FloatImage dst, string outPath, Args a)
@@ -629,10 +661,10 @@ public static class Cli
 			+ "  convert   --mode <m> --in <f> --out <f> [--resolution N] [--strength S] [--detail fine|balanced|broad] [--format opengl|directx] [--invert] [--bits 8|16]\n"
 			+ "            modes: normal-to-height, height-to-normal, height-to-ao, color-to-luminance, color-to-normal, normal-to-ao\n"
 			+ "  merge     --model <f> --out <dir> [--resolution auto|N] [--padding normal|infinite] [--bleed N] [--materials a,b] [--name M_Name] [--no-textures] [--no-model] [--bits 8|16]\n"
-			+ "  transfer  --source <f> --dest <f> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--material name]\n"
+			+ "  transfer  --source <f> --dest <f> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--custom \"Name=f;Name=f\"] [--material name]\n"
 			+ "            [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]\n"
 			+ "  batch     --stack <file or studio stack> --dir <folder> [--out <dir>] [--recurse] [--dry-run] [--allow-source-changes]\n"
-			+ "  inject    --target <Maya|Blender|studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--shader name] [--material name] [--pack-orm] [--run]\n"
+			+ "  inject    --target <Maya|Blender|studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--custom \"Name=f\"] [--shader name] [--material name] [--pack-orm] [--run]\n"
 			+ "  studio    (checks the studio file: what it sets, and any mistakes)\n"
 			+ "  validate  [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--fix --out-dir d] [--bits 8|16]\n"
 			+ "  pack      --r file[:R|G|B|A] --g ... --b ... [--a ...] --out <f>\n"

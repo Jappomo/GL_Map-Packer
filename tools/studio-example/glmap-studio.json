@@ -10,7 +10,13 @@
     "textures.png16": false
   },
 
+  "customMaps": [
+    { "name": "Wetness", "suffix": "_Wet, _Wetness" },
+    { "name": "Team Color", "suffix": "_TeamCol", "color": true }
+  ],
+
   "packPresets": [
+    { "name": "Weather mask (AO, Rough, Wetness)", "r": "AO", "g": "Roughness", "b": "Wetness", "suffix": "_ARW" },
     { "name": "Game mask (AO, Rough, Metal, Height)", "r": "AO", "g": "Roughness", "b": "Metallic", "a": "Height", "suffix": "_ARMH" }
   ],
 

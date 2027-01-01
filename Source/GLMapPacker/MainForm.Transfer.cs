@@ -30,6 +30,7 @@ public partial class MainForm
 	private ThemedComboBox tfMaterialCombo;
 	private readonly Dictionary<Settings.MapKind, FileDropBox> tfSlots = new Dictionary<Settings.MapKind, FileDropBox>();
 	private Label tfSlotHint;
+	private SlotList tfSlotList;
 
 	private TitledCard tfDestCard;
 	private FileDropBox tfDestBox;
@@ -78,7 +79,9 @@ public partial class MainForm
 		tfCapMaterial = Caption("Textures for material");
 		tfMaterialCombo = new ThemedComboBox();
 		tfMaterialCombo.SelectedIndexChanged += delegate { ShowTransferSlots(); };
-		foreach (Settings.MapKind k in MergeSlots)
+		tfSlotList = new SlotList();
+		tfSourceCard.Controls.Add(tfSlotList);
+		foreach (Settings.MapKind k in MeshSlots)
 		{
 			Settings.MapKind kind = k;
 			FileDropBox box = new FileDropBox
@@ -91,11 +94,11 @@ public partial class MainForm
 			box.MultipleDropped += DropOnSource;
 			tfSlots[k] = box;
 		}
-		int capW = tfSlots.Values.Max(b => TextRenderer.MeasureText(b.Caption, Ui.Label).Width) + Ui.S(18);
+		int capW = MergeSlots.Select(k => tfSlots[k]).Max(b => TextRenderer.MeasureText(b.Caption, Ui.Label).Width) + Ui.S(18);
 		foreach (FileDropBox b in tfSlots.Values)
 		{
 			b.CaptionWidth = Math.Max(b.CaptionWidth, capW);
-			tfSourceCard.Controls.Add(b);
+			tfSlotList.Controls.Add(b);
 		}
 		tfSlotHint = new Label { AutoSize = false, Font = Ui.Small, Text = "Drop several textures at once to fill the slots by suffix." };
 		tfSourceCard.AllowDrop = true;
@@ -191,12 +194,14 @@ public partial class MainForm
 		tfSourceBox.Bounds = new Rectangle(pad, y, cw, Ui.S(44));
 		tfSourceInfo.Bounds = new Rectangle(pad, tfSourceBox.Bottom + Ui.S(8), cw, Ui.S(32));
 		y = Stack(tfCapMaterial, tfMaterialCombo, pad, tfSourceInfo.Bottom + Ui.S(6), cw) - Ui.S(2);
-		foreach (Settings.MapKind k in MergeSlots)
+		foreach (FileDropBox box in tfSlots.Values)
 		{
-			tfSlots[k].Bounds = new Rectangle(pad, y, cw, Ui.S(40));
-			y += Ui.S(46);
+			box.Height = Ui.S(40);
 		}
-		tfSlotHint.Bounds = new Rectangle(pad, y, cw, Ui.S(32));
+		int slots = ShownMeshSlots.Count();
+		tfSlotList.Bounds = new Rectangle(pad, y, cw, Math.Min(slots * Ui.S(46) - Ui.S(6), h - Ui.S(10) - y));
+		tfSlotList.Arrange(SlotItems(ShownMeshSlots.Select(k => tfSlots[k]), Ui.S(6)));
+		tfSlotHint.Bounds = new Rectangle(pad, tfSlotList.Bottom + Ui.S(6), cw, Ui.S(32));
 		tfSlotHint.Visible = tfSlotHint.Bottom <= h;
 
 		cw = midW - pad * 2;
@@ -310,7 +315,7 @@ public partial class MainForm
 		}
 		ModelMesh.Material mat = TransferMaterial;
 		tfMaterialCombo.Enabled = tfSource != null;
-		foreach (Settings.MapKind k in MergeSlots)
+		foreach (Settings.MapKind k in MeshSlots)
 		{
 			string path = null;
 			mat?.Maps.TryGetValue(k, out path);
@@ -394,12 +399,9 @@ public partial class MainForm
 		tfExportBtn.Enabled = !tfBusy && tfResult != null;
 		tfMapCombo.Enabled = tfResult != null;
 		// The models and settings can't change under a running transfer.
-		foreach (Control c in tfSourceCard.Controls)
+		foreach (FileDropBox box in tfSlots.Values)
 		{
-			if (c is FileDropBox && c != tfSourceBox)
-			{
-				c.Enabled = !tfBusy && TransferMaterial != null;
-			}
+			box.Enabled = !tfBusy && TransferMaterial != null;
 		}
 		tfMaterialCombo.Enabled = !tfBusy && tfSource != null;
 		tfSourceCard.AllowDrop = !tfBusy;

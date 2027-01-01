@@ -23,6 +23,9 @@ of "ao", "roughness" and "metallic". One Raw file node then drives all three:
     G  Rough    specularRoughness   roughness
     B  Metal    baseMetalness       metallic
 
+Map types a studio adds in Settings > Naming come in as file nodes with the right
+colour space, not connected to the shader.
+
 Usage inside Maya (Script Editor, Python tab):
     import Injector as imp
     imp.import_preset()                 # reads the default temp path
@@ -169,7 +172,7 @@ def _unique(name):
     return name
 
 
-def _make_file_node(tex_path, slot, material_name):
+def _make_file_node(tex_path, slot, material_name, space=None):
     """Create a file + place2dTexture pair, set colorspace by slot, return the file node."""
     file_node = cmds.shadingNode(
         "file", asTexture=True, isColorManaged=True,
@@ -196,7 +199,7 @@ def _make_file_node(tex_path, slot, material_name):
     except Exception:
         pass
     cmds.setAttr(file_node + ".fileTextureName", tex_path, type="string")
-    space = "sRGB" if slot in COLOR_SLOTS else "Raw"
+    space = space or ("sRGB" if slot in COLOR_SLOTS else "Raw")
     try:
         cmds.setAttr(file_node + ".colorSpace", space, type="string")
     except Exception:
@@ -254,6 +257,9 @@ def build_material(preset):
     maps = {slot.lower(): path.replace("\\", "/")
             for slot, path in preset.get("maps", {}).items() if path}
 
+    # Custom map types (Settings > Naming) and their colour space.
+    custom = {k.lower(): v for k, v in (preset.get("customMaps") or {}).items()}
+
     node_type = _resolve_node_type(preset["shaderType"])
     table = SHADER_TABLE[node_type]
     plugs = table["plugs"]
@@ -266,6 +272,12 @@ def build_material(preset):
     made = []
     for slot, tex_path in maps.items():
         if slot == "orm":
+            continue
+        if slot in custom:
+            # A map type of the studio's own: loaded and named, for the artist to connect.
+            made.append(_make_file_node(tex_path, slot, material_name, custom[slot]))
+            print("[GL Map Packer] '{}' loaded as '{}'; connect it where your shader needs it."
+                  .format(slot, made[-1]))
             continue
         if slot not in plugs:
             cmds.warning("Slot '{}' not supported by shader '{}', skipped."

@@ -109,6 +109,9 @@ public partial class MainForm
 		// Hint labels wrap: their height is measured at layout time.
 		public bool Wrap;
 
+		// Null always shows the row.
+		public Func<bool> Shown;
+
 		// Takes the rest of the section's height.
 		public bool Fill;
 	}
@@ -455,6 +458,10 @@ public partial class MainForm
 	private void BuildNamingSection()
 	{
 		BeginSection();
+		stNamingPage = new SegmentedToggle { Options = new[] { "Standard maps", "Custom maps" } };
+		stNamingPage.SelectedIndexChanged += delegate { LayoutSettingsPage(); };
+		StRow(0, new[] { 1f, 1f }, stNamingPage, null);
+		int firstRow = stRows[stBuilding].Count;
 		stTexPrefix = StField("Texture prefix", delegate(string v)
 		{
 			Settings.TexturePrefix = v.Trim();
@@ -465,7 +472,7 @@ public partial class MainForm
 			Settings.MaterialPrefix = v.Trim();
 			OnInjectorChanged();
 		});
-		StRow(0, stTexPrefix, stMatPrefix, null);
+		StRow(14, stTexPrefix, stMatPrefix, null);
 		StHint("Both are removed from file names to find the material name; the material prefix starts Injector material names (T_Rock_Albedo.png gives M_Rock).");
 		StHeading("Map suffixes");
 		StHint("Comma separated. Used to recognize maps in Batch, Atlas, Convert and the Injector. The first one names new files.", 2);
@@ -496,6 +503,16 @@ public partial class MainForm
 			SettingsChanged();
 		};
 		StRow(12, reset, null, null);
+		foreach (SettingsRow r in stRows[stBuilding].Skip(firstRow))
+		{
+			r.Shown = () => stNamingPage.SelectedIndex == 0;
+		}
+		firstRow = stRows[stBuilding].Count;
+		BuildCustomMapRows();
+		foreach (SettingsRow r in stRows[stBuilding].Skip(firstRow))
+		{
+			r.Shown = () => stNamingPage.SelectedIndex == 1;
+		}
 	}
 
 	private void BuildFilesSection()
@@ -810,6 +827,7 @@ public partial class MainForm
 			{
 				f.Value.Value = Settings.SuffixText(f.Key);
 			}
+			SyncCustomMaps();
 			stRawFolder.Value = Settings.RawFolder;
 			stDelete.SelectedIndex = Settings.DeletePermanently ? 1 : 0;
 			stConfirm.Checked = Settings.ConfirmOverwrite;
@@ -947,6 +965,18 @@ public partial class MainForm
 		int gap = Ui.S(10);
 		foreach (SettingsRow row in stRows[section])
 		{
+			if (row.Shown != null)
+			{
+				bool shown = row.Shown();
+				foreach (Control c in row.Cells.Where(c => c != null))
+				{
+					c.Visible = shown;
+				}
+				if (!shown)
+				{
+					continue;
+				}
+			}
 			y += row.GapBefore;
 			float total = row.Weights.Sum();
 			int avail = width - gap * (row.Cells.Length - 1);

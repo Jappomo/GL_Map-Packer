@@ -45,7 +45,7 @@ public sealed class PackPreset
 
 	public static bool IsKnown(string channel)
 	{
-		return channel.Length == 0 || Is(channel, "White") || Is(channel, "Black") || Is(channel, "Smoothness") || Enum.TryParse(channel, true, out Settings.MapKind _);
+		return channel.Length == 0 || Is(channel, "White") || Is(channel, "Black") || Is(channel, "Smoothness") || CustomMaps.Find(channel) != null;
 	}
 
 	private static bool Is(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -59,7 +59,7 @@ public sealed class PackPreset
 	// The map that fills channel c, or null.
 	public Settings.MapKind? Kind(int c)
 	{
-		return Inverted(c) ? Settings.MapKind.Roughness : Enum.TryParse(Channels[c], true, out Settings.MapKind k) ? k : (Settings.MapKind?)null;
+		return Inverted(c) ? Settings.MapKind.Roughness : CustomMaps.Find(Channels[c]);
 	}
 
 	public void ApplyTo(BatchCore.PackOp op)

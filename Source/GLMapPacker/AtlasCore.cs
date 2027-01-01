@@ -23,7 +23,9 @@ public static class AtlasCore
 		Metallic,
 		Emissive,
 		Opacity,
-		Height
+		Height,
+		// The studio's own maps; see CustomMaps.
+		User0, User1, User2, User3, User4, User5, User6, User7
 	}
 
 	public enum MaskOutput
@@ -96,6 +98,10 @@ public static class AtlasCore
 
 	internal static Settings.MapKind KindOf(Map m)
 	{
+		if (m >= Map.User0)
+		{
+			return Settings.MapKind.User0 + (m - Map.User0);
+		}
 		return m switch
 		{
 			Map.Albedo => Settings.MapKind.Albedo,
@@ -113,7 +119,8 @@ public static class AtlasCore
 	private static KeyValuePair<string, Map>[] BuildSuffixes()
 	{
 		List<KeyValuePair<string, Map>> list = new List<KeyValuePair<string, Map>>();
-		foreach (Map m in (Map[])Enum.GetValues(typeof(Map)))
+		// Custom maps first: they win a suffix they share with a built-in one.
+		foreach (Map m in ((Map[])Enum.GetValues(typeof(Map))).Where(m => m < Map.User0 || CustomMaps.InUse(KindOf(m))).OrderByDescending(m => m >= Map.User0))
 		{
 			foreach (string s in Settings.SuffixList(KindOf(m)))
 			{
@@ -173,6 +180,11 @@ public static class AtlasCore
 
 	public static string ShortLabel(Map m)
 	{
+		if (m >= Map.User0)
+		{
+			string name = CustomMaps.Name(KindOf(m));
+			return name.Length > 9 ? name.Substring(0, 8) + "…" : name;
+		}
 		return m switch
 		{
 			Map.Albedo => "Albedo",
@@ -189,6 +201,10 @@ public static class AtlasCore
 
 	public static int Channels(Map m)
 	{
+		if (m >= Map.User0)
+		{
+			return 4;
+		}
 		return m switch
 		{
 			Map.Albedo => 4,
@@ -202,6 +218,10 @@ public static class AtlasCore
 	// Value used where a material has no map of this type, and for empty atlas space.
 	public static float[] Neutral(Map m)
 	{
+		if (m >= Map.User0)
+		{
+			return new float[4] { 0f, 0f, 0f, 1f };
+		}
 		return m switch
 		{
 			Map.Albedo => new float[4] { 0.5f, 0.5f, 0.5f, 1f },

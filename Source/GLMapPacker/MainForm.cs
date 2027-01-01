@@ -120,6 +120,8 @@ public partial class MainForm : Form
 
 	private Dictionary<MapType, MapSlotRow> slotRows;
 
+	private SlotList injectorSlots;
+
 	private ThemedComboBox shaderCombo;
 
 	private LabeledField materialNameField;
@@ -988,6 +990,8 @@ public partial class MainForm : Form
 		injectorMapsCard = Card("Texture maps");
 		injectorMaterialCard = Card("Material");
 		slotRows = new Dictionary<MapType, MapSlotRow>();
+		injectorSlots = new SlotList();
+		injectorMapsCard.Controls.Add(injectorSlots);
 		MapType[] array = (MapType[])Enum.GetValues(typeof(MapType));
 		foreach (MapType mapType in array)
 		{
@@ -998,7 +1002,7 @@ public partial class MainForm : Form
 			};
 			mapSlotRow.MultipleDropped += AutoSortInjectorFiles;
 			slotRows[mapType] = mapSlotRow;
-			injectorMapsCard.Controls.Add(mapSlotRow);
+			injectorSlots.Controls.Add(mapSlotRow);
 		}
 		ormSectionCap = new Label
 		{
@@ -1007,7 +1011,7 @@ public partial class MainForm : Form
 			Font = Ui.Small,
 			Text = "Packed ORM (AO in red, Roughness in green, Metallic in blue). When loaded it is sent as is, and the AO, Roughness and Metallic slots are ignored."
 		};
-		injectorMapsCard.Controls.Add(ormSectionCap);
+		injectorSlots.Controls.Add(ormSectionCap);
 		injectorDropHint = new Label
 		{
 			Name = "capInjectorDrop",
@@ -1108,27 +1112,18 @@ public partial class MainForm : Form
 		injectorMapsCard.Location = new Point(0, 0);
 		injectorMapsCard.Size = new Size(mapsW, height);
 		int inner = mapsW - Pad * 2;
+		// Built-in maps, the studio's own, then the packed ORM in its own section. They scroll when the custom
+		// maps no longer fit; the hint stays in place.
 		int y = injectorMapsCard.ContentTop;
-		MapType[] array = (MapType[])Enum.GetValues(typeof(MapType));
-		foreach (MapType mapType in array)
-		{
-			if (mapType == MapType.ORM)
-			{
-				continue;
-			}
-			MapSlotRow mapSlotRow = slotRows[mapType];
-			mapSlotRow.Location = new Point(Pad, y);
-			mapSlotRow.Size = new Size(inner, Ui.S(46));
-			y += Ui.S(50);
-		}
-		// The packed ORM slot sits in its own section under the separate maps.
-		MapSlotRow ormRow = slotRows[MapType.ORM];
-		ormSectionCap.Location = new Point(Pad, y + Ui.S(12));
-		ormSectionCap.Size = new Size(inner, Ui.S(34));
-		ormRow.Location = new Point(Pad, ormSectionCap.Bottom + Ui.S(4));
-		ormRow.Size = new Size(inner, Ui.S(46));
-		y = ormRow.Bottom;
-		injectorDropHint.Location = new Point(Pad, y + Ui.S(14));
+		ormSectionCap.Height = Ui.S(34);
+		List<KeyValuePair<Control, int>> items = SlotItems(MaterialPreset.Slots.Where(m => m != MapType.ORM).Select(m => slotRows[m]), Ui.S(4));
+		items[items.Count - 1] = new KeyValuePair<Control, int>(items[items.Count - 1].Key, Ui.S(16));
+		items.Add(new KeyValuePair<Control, int>(ormSectionCap, Ui.S(4)));
+		items.Add(new KeyValuePair<Control, int>(slotRows[MapType.ORM], 0));
+		int wanted = items.Sum(i => i.Key.Height + i.Value);
+		injectorSlots.Bounds = new Rectangle(Pad, y, inner, Math.Min(wanted, height - y - Ui.S(62)));
+		injectorSlots.Arrange(items);
+		injectorDropHint.Location = new Point(Pad, injectorSlots.Bottom + Ui.S(14));
 		injectorDropHint.Size = new Size(inner, Ui.S(36));
 		int mx = mapsW + Gap;
 		int mw = Math.Max(side, width - mx);
@@ -1156,7 +1151,7 @@ public partial class MainForm : Form
 		Dictionary<MapType, string> dictionary = new Dictionary<MapType, string>();
 		foreach (KeyValuePair<MapType, MapSlotRow> slotRow in slotRows)
 		{
-			if (!string.IsNullOrEmpty(slotRow.Value.FilePath))
+			if (!string.IsNullOrEmpty(slotRow.Value.FilePath) && (!MaterialPreset.IsCustom(slotRow.Key) || CustomMaps.InUse(MaterialPreset.KindOf(slotRow.Key))))
 			{
 				dictionary[slotRow.Key] = slotRow.Value.FilePath;
 			}
@@ -1186,6 +1181,7 @@ public partial class MainForm : Form
 					AtlasCore.Map.Opacity => MapType.Opacity,
 					AtlasCore.Map.Emissive => MapType.Emission,
 					AtlasCore.Map.ORM => MapType.ORM,
+					_ when map >= AtlasCore.Map.User0 => MapType.User0 + (map - AtlasCore.Map.User0),
 					_ => null,
 				};
 			}

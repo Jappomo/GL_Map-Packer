@@ -33,7 +33,7 @@ public sealed class InjectorTarget
 	// Where the JSON goes: a full path, {temp}, {studio} and {material} allowed.
 	public string Output;
 
-	// Names used in the JSON; a map set to null is left out.
+	// Names used in the JSON where they differ from the usual ones; a map set to null is left out.
 	public Dictionary<MapType, string> MapKeys = new Dictionary<MapType, string>();
 
 	public string NameKey = "materialName";
@@ -100,13 +100,9 @@ public sealed class InjectorTarget
 		{
 			t.Shaders.Add(new KeyValuePair<string, string>("Default", "default"));
 		}
-		foreach (MapType m in (MapType[])Enum.GetValues(typeof(MapType)))
-		{
-			t.MapKeys[m] = MaterialPreset.Key(m);
-		}
 		foreach (KeyValuePair<string, object> kv in Json.Obj(Json.Get(o, "maps")) ?? new Dictionary<string, object>())
 		{
-			MapType[] match = t.MapKeys.Keys.Where(m => string.Equals(MaterialPreset.Key(m), kv.Key, StringComparison.OrdinalIgnoreCase)).ToArray();
+			MapType[] match = MaterialPreset.Slots.Where(m => string.Equals(MaterialPreset.Key(m), kv.Key, StringComparison.OrdinalIgnoreCase) || string.Equals(MaterialPreset.Label(m), kv.Key, StringComparison.OrdinalIgnoreCase)).ToArray();
 			if (match.Length == 0)
 			{
 				notes.Add("Injector \"" + t.Name + "\": no map is called \"" + kv.Key + "\".");
@@ -165,12 +161,13 @@ public sealed class InjectorTarget
 			return MaterialPreset.WriteAtomic(MaterialPreset.BuildJson(message, material, shader, maps, software, ormPath), software);
 		}
 		Dictionary<string, object> files = new Dictionary<string, object>();
-		foreach (MapType m in MapKeys.Keys)
+		foreach (MapType m in MaterialPreset.Slots)
 		{
 			string path = m == MapType.ORM && ormPath != null ? ormPath : maps.TryGetValue(m, out string p) ? p : null;
-			if (!string.IsNullOrEmpty(path) && MapKeys[m] != null)
+			string key = MapKeys.TryGetValue(m, out string own) ? own : MaterialPreset.Key(m);
+			if (!string.IsNullOrEmpty(path) && key != null)
 			{
-				files[MapKeys[m]] = MaterialPreset.ForwardSlashes(path);
+				files[key] = MaterialPreset.ForwardSlashes(path);
 			}
 		}
 		Dictionary<string, object> root = new Dictionary<string, object>(Extra) { ["message"] = message, [NameKey] = material, [ShaderKey] = shader, [MapsKey] = files };

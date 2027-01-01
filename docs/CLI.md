@@ -32,7 +32,7 @@ Modes: `normal-to-height`, `height-to-normal`, `height-to-ao`, `color-to-luminan
 
 ### transfer
 ```bat
-GLMapPacker.exe transfer --source <file> --dest <file> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--material name] [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]
+GLMapPacker.exe transfer --source <file> --dest <file> --out <dir> [--albedo f] [--normal f] [--roughness f] [--metallic f] [--ao f] [--height f] [--custom "Name=f;Name=f"] [--material name] [--resolution auto|N] [--distance percent] [--fit] [--format opengl|directx] [--samples 1|2] [--padding infinite|normal] [--bleed N] [--no-textures] [--no-model] [--bits 8|16]
 ```
 Both models must be in the same place, size and pose (`--fit` handles different units or positions), and the destination needs UVs. A GLB source brings its own textures; the map options add or replace them, for every source material or only `--material`. `coverage_pct` in the result is how much of the destination found a source surface, and `warnings` says what to check.
 
@@ -44,9 +44,9 @@ Runs a stack saved with **Save stack** in the Batch tab, with the same result as
 
 ### inject
 ```bat
-GLMapPacker.exe inject --target <Maya | Blender | studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--shader name] [--material name] [--pack-orm] [--run]
+GLMapPacker.exe inject --target <Maya | Blender | studio target> [--albedo f] [--roughness f] [--metallic f] [--normal f] [--ao f] [--opacity f] [--emission f] [--orm f] [--custom "Name=f"] [--shader name] [--material name] [--pack-orm] [--run]
 ```
-`--run` starts the target's import command after the export (studio targets only).
+`--custom` gives files for your own map types (see [STUDIO.md](STUDIO.md)). `--run` starts the target's import command after the export (studio targets only).
 
 ### studio
 ```bat

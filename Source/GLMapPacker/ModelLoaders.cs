@@ -166,7 +166,7 @@ public static partial class ModelLoaders
 		// Fallback: look for "<material><suffix>" files next to the model for any still-empty slot.
 		foreach (ModelMesh.Material mat in m.Materials)
 		{
-			FillFromSiblings(mat, dir);
+			FillFromSiblings(mat, dir, MergeCore.OutputMaps);
 		}
 	}
 
@@ -228,24 +228,19 @@ public static partial class ModelLoaders
 		return toks.Length == 0 ? val : toks[toks.Length - 1];
 	}
 
-	private static readonly Settings.MapKind[] AllMaps =
-	{
-		Settings.MapKind.Albedo, Settings.MapKind.Normal, Settings.MapKind.Roughness, Settings.MapKind.Metallic, Settings.MapKind.AO, Settings.MapKind.Height
-	};
-
-	private static void FillFromSiblings(ModelMesh.Material mat, string dir)
+	private static void FillFromSiblings(ModelMesh.Material mat, string dir, IEnumerable<Settings.MapKind> kinds)
 	{
 		if (!Directory.Exists(dir))
 		{
 			return;
 		}
-		foreach (Settings.MapKind mt in AllMaps)
+		foreach (Settings.MapKind mt in kinds)
 		{
 			if (mat.Maps.ContainsKey(mt))
 			{
 				continue;
 			}
-			foreach (string suffix in SuffixesFor(mt))
+			foreach (string suffix in Settings.SuffixList(mt).Concat(SuffixesFor(mt)))
 			{
 				string hit = FindSibling(dir, mat.Name, suffix);
 				if (hit != null)

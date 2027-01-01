@@ -134,6 +134,11 @@ public static partial class ModelLoaders
 		}
 
 		ExtractGltfTextures(m, root, buffers, views, dir);
+		// glTF has no place for custom maps, so those come from files next to the model.
+		foreach (ModelMesh.Material mat in m.Materials)
+		{
+			FillFromSiblings(mat, dir, CustomMaps.Active);
+		}
 		return m;
 	}
 

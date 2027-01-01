@@ -23,6 +23,9 @@ If more than one applies, `--config` wins, then Settings, then the file next to 
 {
   "studio": "Example Studio",
   "settings": { "naming.texturePrefix": "T_", "textures.directX": true },
+  "customMaps": [
+    { "name": "Wetness", "suffix": "_Wet, _Wetness" }
+  ],
   "packPresets": [
     { "name": "Game mask", "r": "AO", "g": "Roughness", "b": "Metallic", "a": "Height", "suffix": "_ARMH" }
   ],
@@ -52,9 +55,28 @@ Values for the app's settings. An artist can still change one unless it's locked
 | `injector.orm`, `injector.blenderDefault`, `injector.assignToSelection` | `true` or `false` |
 | `injector.bridgeFolder` | folder for presets; empty is `%TEMP%` |
 
+### customMaps
+
+Your own map types, for masks or shader maps the app has no built-in type for. Up to 8.
+
+```json
+"customMaps": [
+  { "name": "Wetness", "suffix": "_Wet, _Wetness" },
+  { "name": "Team Color", "suffix": "_TeamCol", "color": true }
+]
+```
+
+`suffix` works like the built-in lists; left out, it is `_` and the name. `color` marks an sRGB color map; without it, the map is treated as a mask or data.
+
+They fill the slots User 0, User 1 and so on in **Settings > Naming > Custom maps**. The ones in the file are locked; artists can still use the free slots.
+
+Once defined, they are sorted by suffix in the Injector, Atlas, Merge and Transfer, and their names work in `packPresets` channels and in an injector's `maps`. All four channels are kept. In Batch, use their suffixes in a step, or fill a Pack step from a preset.
+
+Maya and Blender get them as texture nodes with the right color space, not connected to the shader. A GLB can't hold them, so Merge and Transfer save them as files.
+
 ### packPresets
 
-They appear first in the Pack tab's **Preset** list and in Batch's Pack step. Each channel is `Albedo`, `Normal`, `Roughness`, `Metallic`, `AO`, `ORM`, `Height`, `Emission` or `Opacity`, or `Smoothness` (roughness inverted), `White`, `Black`, or nothing. Any other word is shown as a label for a map you load by hand.
+They appear first in the Pack tab's **Preset** list and in Batch's Pack step. Each channel is `Albedo`, `Normal`, `Roughness`, `Metallic`, `AO`, `ORM`, `Height`, `Emission` or `Opacity`, or `Smoothness` (roughness inverted), `White`, `Black`, a custom map's name, or nothing. Any other word is shown as a label for a map you load by hand.
 
 ### validator
 

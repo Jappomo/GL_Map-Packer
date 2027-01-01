@@ -134,7 +134,7 @@ public class MapSlotRow : Control, IThemeable
 		graphics.Clear(GfxUtil.ResolveBack(this));
 		int num = Ui.S(130);
 		bool ignored = !string.IsNullOrEmpty(ignoredNote);
-		TextRenderer.DrawText(graphics, MaterialPreset.Label(Slot), Ui.Font(9.5f, semibold: true), new Rectangle(0, 0, num - Ui.S(8), base.Height), ignored ? current.TextMuted : current.Text, TextFormatFlags.VerticalCenter);
+		TextRenderer.DrawText(graphics, MaterialPreset.Label(Slot), Ui.Font(9.5f, semibold: true), new Rectangle(0, 0, num - Ui.S(8), base.Height), ignored ? current.TextMuted : current.Text, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
 		int num2 = num;
 		int num3 = base.Width;
 		Rectangle r = new Rectangle(num2, Ui.S(4), num3 - num2 - 1, base.Height - Ui.S(8));

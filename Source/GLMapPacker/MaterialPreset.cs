@@ -38,8 +38,17 @@ public static class MaterialPreset
 	}
 
 	// Suffixes stripped from file names to get the material name (Settings > Naming).
-	private static Settings.MapKind KindOf(MapType t)
+	public static bool IsCustom(MapType t) => t >= MapType.User0;
+
+	// Every slot in use: the built-in ones and the studio's own.
+	public static MapType[] Slots => ((MapType[])Enum.GetValues(typeof(MapType))).Where(t => !IsCustom(t) || CustomMaps.InUse(KindOf(t))).ToArray();
+
+	internal static Settings.MapKind KindOf(MapType t)
 	{
+		if (IsCustom(t))
+		{
+			return Settings.MapKind.User0 + (t - MapType.User0);
+		}
 		return t switch
 		{
 			MapType.Albedo => Settings.MapKind.Albedo,
@@ -55,6 +64,10 @@ public static class MaterialPreset
 
 	public static string Key(MapType t)
 	{
+		if (IsCustom(t))
+		{
+			return CustomMaps.Key(KindOf(t));
+		}
 		return t switch
 		{
 			MapType.Albedo => "albedo", 
@@ -71,6 +84,10 @@ public static class MaterialPreset
 
 	public static string Label(MapType t)
 	{
+		if (IsCustom(t))
+		{
+			return CustomMaps.Name(KindOf(t));
+		}
 		if (t == MapType.AO)
 		{
 			return "Ambient Occlusion";
@@ -218,7 +235,14 @@ public static class MaterialPreset
 					.Append(JsonString(list[j].Value));
 				stringBuilder.Append((j >= list.Count - 1) ? "\n" : ",\n");
 			}
-			stringBuilder.Append("  }\n");
+			stringBuilder.Append("  }");
+			// Colour space of the studio's own maps, which the importer can't know from the name.
+			MapType[] custom = maps.Keys.Where(t => IsCustom(t) && !string.IsNullOrEmpty(maps[t])).OrderBy(t => t).ToArray();
+			if (custom.Length > 0)
+			{
+				stringBuilder.Append(",\n  \"customMaps\": { ").Append(string.Join(", ", custom.Select(t => JsonString(Key(t)) + ": " + JsonString(CustomMaps.Of(KindOf(t)).Color ? "sRGB" : "Raw")))).Append(" }");
+			}
+			stringBuilder.Append("\n");
 		}
 		stringBuilder.Append("}\n");
 		return stringBuilder.ToString();

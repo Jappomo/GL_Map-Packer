@@ -50,15 +50,19 @@ public static class MergeCore
 		return mat.Maps.Where(kv => File.Exists(kv.Value)).ToDictionary(kv => kv.Key, kv => Adapt(FloatImage.Load(kv.Value), Channels(kv.Key)));
 	}
 
-	public static readonly Settings.MapKind[] OutputMaps =
+	private static readonly Settings.MapKind[] StandardMaps =
 	{
 		Settings.MapKind.Albedo, Settings.MapKind.Normal, Settings.MapKind.Roughness, Settings.MapKind.Metallic, Settings.MapKind.AO, Settings.MapKind.Height
 	};
+
+	// The map types Merge and Transfer carry, the studio's own included.
+	public static Settings.MapKind[] OutputMaps => StandardMaps.Concat(CustomMaps.Active).ToArray();
 
 	public static int Channels(Settings.MapKind m) => m switch
 	{
 		Settings.MapKind.Albedo => 4,
 		Settings.MapKind.Normal => 3,
+		_ when CustomMaps.Is(m) => 4,
 		_ => 1,
 	};
 
@@ -69,6 +73,7 @@ public static class MergeCore
 		Settings.MapKind.Metallic => new[] { 0f },
 		Settings.MapKind.AO => new[] { 1f },
 		Settings.MapKind.Height => new[] { 0.5f },
+		_ when CustomMaps.Is(m) => new[] { 0f, 0f, 0f, 1f },
 		_ => new[] { 0.5f },
 	};
 
@@ -158,7 +163,7 @@ public static class MergeCore
 		foreach (Settings.MapKind mt in outputs)
 		{
 			int ch = Channels(mt);
-			FloatImage outImg = new FloatImage(res, res, ch) { SourceBitDepth = 8 };
+			FloatImage outImg = Blank(mt, res);
 
 			// Per selected material: resize its source to output res and copy into its owned texels.
 			foreach (int id in mats)
@@ -197,6 +202,18 @@ public static class MergeCore
 			progress?.Report(++step * 100 / Math.Max(1, outputs.Count));
 		}
 		return result;
+	}
+
+	// An output map before anything is written to it. Gaps in a custom map stay opaque, so its alpha only
+	// means something where a source had one.
+	internal static FloatImage Blank(Settings.MapKind mt, int res)
+	{
+		FloatImage img = new FloatImage(res, res, Channels(mt)) { SourceBitDepth = 8 };
+		for (int i = 3; CustomMaps.Is(mt) && i < img.Data.Length; i += 4)
+		{
+			img.Data[i] = 1f;
+		}
+		return img;
 	}
 
 	// Loads a material's source for one map type, resized to res and adapted to the right channel count.

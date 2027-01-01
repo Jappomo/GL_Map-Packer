@@ -30,7 +30,7 @@ public static class Studio
 
 	private static readonly string[] ExtraHides = { "mesh.merge", "mesh.transfer", "injector.maya", "injector.blender" };
 
-	private static readonly string[] Keys = { "studio", "settings", "packPresets", "validator", "stacks", "injectors", "lock", "hide" };
+	private static readonly string[] Keys = { "studio", "settings", "customMaps", "packPresets", "validator", "stacks", "injectors", "lock", "hide" };
 
 	// How long an unreachable network path may hold up the start.
 	private const int ReadTimeoutMs = 5000;
@@ -200,6 +200,9 @@ public static class Studio
 		}
 		Name = First(Json.Str(root, "studio")) ?? Name;
 		ReadSettings(Section(root, "settings"));
+		List<string> ownSlots = ReadCustomMaps(List(root, "customMaps"));
+		// Presets and injectors below can name these maps. Settings.Load applies the same values again.
+		Settings.Apply(SettingValues);
 		ReadPresets(List(root, "packPresets"));
 		ReadValidator(Section(root, "validator"));
 		if (cachedStacks != null)
@@ -222,6 +225,8 @@ public static class Studio
 			}
 		}
 		ReadPatterns(List(root, "lock"), locks, KnownLocks().ToList(), "lock");
+		// The maps the studio defines are its own; the remaining slots stay free.
+		locks.AddRange(ownSlots);
 		List<string> hideable = Tabs.Select(t => "tab." + t).Concat(Sections.Select(s => "settings." + s)).Concat(ExtraHides).Concat(Injectors.Select(i => "injector." + i.Name)).ToList();
 		ReadPatterns(List(root, "hide"), hides, hideable, "hide");
 		if (Tabs.All(t => Matches(hides, "tab." + t)))
@@ -276,6 +281,32 @@ public static class Studio
 				SettingValues[kv.Key] = text;
 			}
 		}
+	}
+
+	// [{ "name": "Wetness", "suffix": "_Wet", "color": false }] fills User 0, User 1 and so on.
+	private static List<string> ReadCustomMaps(List<object> list)
+	{
+		List<string> used = new List<string>();
+		foreach (object o in list)
+		{
+			string name = (Json.Str(o, "name") ?? "").Trim();
+			if (name.Length == 0)
+			{
+				Notes.Add("A custom map has no \"name\" and was skipped.");
+				continue;
+			}
+			if (used.Count == CustomMaps.Count)
+			{
+				Notes.Add("Only " + CustomMaps.Count + " custom maps fit; \"" + name + "\" was skipped.");
+				continue;
+			}
+			string slot = "naming.user" + used.Count;
+			SettingValues[slot + ".name"] = name;
+			SettingValues[slot + ".suffix"] = Json.Str(o, "suffix") ?? "";
+			SettingValues[slot + ".color"] = Json.Get(o, "color") is true ? "true" : "false";
+			used.Add(slot + ".*");
+		}
+		return used;
 	}
 
 	private static void ReadPresets(List<object> list)
@@ -397,8 +428,11 @@ public static class Studio
 		StringBuilder sb = new StringBuilder("{\n");
 		sb.Append("  \"studio\": ").Append(Json.Write(name)).Append(",\n  \"settings\": {\n");
 		string[] shared = { "textures.", "naming.", "files.rawFolder", "files.deletePermanently", "injector.orm" };
-		sb.Append(string.Join(",\n", Settings.Values().Where(kv => shared.Any(s => kv.Key.StartsWith(s))).Select(kv => "    " + Json.Write(kv.Key) + ": " + Json.Write(kv.Value))));
-		sb.Append("\n  },\n  \"packPresets\": [");
+		sb.Append(string.Join(",\n", Settings.Values().Where(kv => shared.Any(s => kv.Key.StartsWith(s)) && !kv.Key.StartsWith("naming.user")).Select(kv => "    " + Json.Write(kv.Key) + ": " + Json.Write(kv.Value))));
+		sb.Append("\n  },\n  \"customMaps\": [");
+		sb.Append(string.Join(",", CustomMaps.Active.Select(k => "\n    { \"name\": " + Json.Write(CustomMaps.Name(k)) + ", \"suffix\": " + Json.Write(string.Join(", ", CustomMaps.Suffixes(k))) + ", \"color\": " + Json.Write(CustomMaps.Of(k).Color) + " }")));
+		sb.Append(CustomMaps.Active.Any() ? "\n  ],\n" : "],\n");
+		sb.Append("  \"packPresets\": [");
 		sb.Append(string.Join(",", PackPresets.Select(p => "\n    { \"name\": " + Json.Write(p.Name) + ", \"r\": " + Json.Write(p.Channels[0]) + ", \"g\": " + Json.Write(p.Channels[1]) + ", \"b\": " + Json.Write(p.Channels[2]) + ", \"a\": " + Json.Write(p.Channels[3]) + ", \"suffix\": " + Json.Write(p.Suffix) + " }")));
 		sb.Append(PackPresets.Count > 0 ? "\n  ],\n" : "],\n");
 		sb.Append("  \"validator\": { \"albedoMin\": " + N(v.AlbedoMin) + ", \"albedoMax\": " + N(v.AlbedoMax) + ", \"metalMin\": " + N(v.MetalMinPercent) + ", \"roughMin\": " + N(v.RoughMin) + ", \"roughMax\": " + N(v.RoughMax) + " },\n");

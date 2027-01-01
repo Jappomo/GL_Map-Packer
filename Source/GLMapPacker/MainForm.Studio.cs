@@ -78,6 +78,12 @@ public partial class MainForm
 		{
 			Lock(f.Value, "naming.suffix." + f.Key);
 		}
+		for (int i = 0; i < CustomMaps.Count; i++)
+		{
+			Lock(stCustomNames[i], "naming.user" + i + ".name");
+			Lock(stCustomSuffixes[i], "naming.user" + i + ".suffix");
+			Lock(stCustomTypes[i], "naming.user" + i + ".color");
+		}
 		Lock(stMode, "theme.mode");
 		Lock(stScale, "ui.scale");
 		Lock(stReduceMotion, "ui.reduceMotion");

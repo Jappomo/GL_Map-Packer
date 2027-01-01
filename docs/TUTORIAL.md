@@ -124,6 +124,10 @@ The gear, top right. Six themes and interface scaling, your default formats and 
 
 ## Studio setup
 
+![Custom maps](images/custom-maps.png)
+
+For masks or shader maps of your own, open **Settings > Naming > Custom maps**, give each one a name and its suffixes, and say whether it holds a mask or color. The Injector, Atlas, Merge and Transfer then sort those files like any other map.
+
 To share one setup with a team, lock options for artists or add your own engine to the Injector, see [Studio setup](STUDIO.md).
 
 ## A worked example
